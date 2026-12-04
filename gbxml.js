@@ -102,6 +102,45 @@
     return levels;
   }
 
+  /** 건축면적: 지상부 바닥·지붕을 수평면에 투영해 겹침 없이 합친 면적 (격자 채우기 근사) */
+  function footprintArea(polys2d) {
+    if (!polys2d.length) return { area: 0, cell: 0 };
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    polys2d.forEach(function (p) {
+      p.forEach(function (q) {
+        if (q[0] < minX) minX = q[0]; if (q[0] > maxX) maxX = q[0];
+        if (q[1] < minY) minY = q[1]; if (q[1] > maxY) maxY = q[1];
+      });
+    });
+    var span = Math.max(maxX - minX, maxY - minY);
+    var cell = Math.max(0.05, span / 1000);
+    var nx = Math.ceil((maxX - minX) / cell) + 1, ny = Math.ceil((maxY - minY) / cell) + 1;
+    var grid = new Uint8Array(nx * ny);
+    var count = 0;
+    polys2d.forEach(function (p) {
+      var pyMin = Infinity, pyMax = -Infinity;
+      p.forEach(function (q) { if (q[1] < pyMin) pyMin = q[1]; if (q[1] > pyMax) pyMax = q[1]; });
+      var j0 = Math.max(0, Math.floor((pyMin - minY) / cell)), j1 = Math.min(ny - 1, Math.ceil((pyMax - minY) / cell));
+      for (var j = j0; j <= j1; j++) {
+        var y = minY + (j + 0.5) * cell;
+        var xs = [];
+        for (var i = 0; i < p.length; i++) {
+          var a = p[i], b = p[(i + 1) % p.length];
+          if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+        }
+        xs.sort(function (u, v) { return u - v; });
+        for (var k = 0; k + 1 < xs.length; k += 2) {
+          var i0 = Math.max(0, Math.ceil((xs[k] - minX) / cell - 0.5)), i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - minX) / cell - 0.5));
+          for (var c = i0; c <= i1; c++) {
+            var idx = j * nx + c;
+            if (!grid[idx]) { grid[idx] = 1; count++; }
+          }
+        }
+      }
+    });
+    return { area: count * cell * cell, cell: cell };
+  }
+
   function parse(text) {
     var doc = new DOMParser().parseFromString(text, "application/xml");
     if (doc.getElementsByTagName("parsererror").length) throw new Error("XML 형식이 올바르지 않습니다.");
@@ -232,6 +271,19 @@
     if (roofSteep > 0.5) warnings.push("60°보다 가파른 지붕 " + Math.round(roofSteep).toLocaleString("ko-KR") + "㎡는 옥상면적에서 뺐습니다.");
     if (!roofCount) warnings.push("옥상으로 쓸 지붕(Roof) 표면이 없습니다.");
 
+    /* 건축면적: 지상부(지면 슬래브·지상층 바닥·옥상 지붕)의 수평 투영. 지하·지면 높이 데크·차양은 제외 */
+    var fpPolys = [];
+    surfaces.forEach(function (s) {
+      var horizontalish = s.info.projected > 0.01 && s.info.tiltDeg < 80;
+      if (!horizontalish) return;
+      var take = false;
+      if (s.type === "SlabOnGrade" || s.type === "RaisedFloor" || s.type === "ExposedFloor" || s.type === "InteriorFloor") take = s.info.zAvg >= groundZ - TOL;
+      else if (s.type === "Roof") take = s.info.zAvg - groundZ >= 1.0;
+      if (take) fpPolys.push(s.pts.map(function (q) { return [q[0], q[1]]; }));
+    });
+    var fp = footprintArea(fpPolys);
+    if (!fpPolys.length) warnings.push("지상부 바닥·지붕 표면이 없어 건축면적을 구하지 못했습니다.");
+
     /* 층수·높이 */
     var levels;
     var storeys = all(root, "BuildingStorey");
@@ -266,6 +318,8 @@
       gfa: gfa,
       buildingArea: buildingArea,
       floorSurfaceArea: floorAbove + floorBelow,
+      footprintArea: fp.area,
+      footprintCell: fp.cell,
       rooftopArea: roofTop,
       rooftopProjected: roofProjected,
       roofAll: roofAll,

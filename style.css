@@ -841,3 +841,6 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var
 }
 .model-warnings li + li { margin-top: 2px; }
 .model-panel .btn-block { margin-top: 4px; }
+.model-panel #modelAnalyzeBtn { margin-top: 8px; }
+.model-result { margin-top: 8px; padding-top: 4px; border-top: 2px solid var(--navy); }
+.model-site { margin: 12px 0 4px; }
