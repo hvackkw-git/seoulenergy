@@ -37,7 +37,7 @@
   inputs.smpWonPerKwh = "100";
   inputs.gasWonPerMj = "22";
   inputs.geothermalOptimize = false;
-  inputs.optimizerTargetSelfSufficiency = "";
+  inputs.optimizerTargetSelfSufficiency = "20";
   inputs.optimizerMode = "investment";
 
   var COST_PER_M2 = 2500000;
@@ -740,19 +740,17 @@
               <div class="hf">
                 <label for="optimizerSiteAreaM2">대지면적 <span class="unit">㎡</span></label>
                 <input type="number" id="optimizerSiteAreaM2" inputmode="decimal" placeholder="직접 입력" min="0" step="0.01" />
+                <input type="range" id="homeSiteRange" class="slider slider-sm" min="1" max="10" step="0.1" value="2" disabled aria-label="대지면적: 건축면적의 배수" />
+                <span class="hf-sub" id="homeSiteMul">자동 분석 후 조절</span>
               </div>
               <div class="hf">
                 <label for="optimizerTargetSelfSufficiency">목표 자립률 <span class="unit">%</span></label>
-                <input type="number" id="optimizerTargetSelfSufficiency" inputmode="decimal" placeholder="예: 40" min="0" max="100" step="0.1" value="${inputs.optimizerTargetSelfSufficiency}" />
+                <input type="number" id="optimizerTargetSelfSufficiency" inputmode="decimal" placeholder="예: 20" min="0" max="100" step="0.1" value="${inputs.optimizerTargetSelfSufficiency}" />
+                <input type="range" id="homeTargetRange" class="slider slider-sm" min="0" max="100" step="1" value="${inputs.optimizerTargetSelfSufficiency || 0}" aria-label="목표 자립률 슬라이더" />
+                <span class="hf-sub" id="homeTargetGrade"></span>
               </div>
-              <div class="hf">
-                <label for="homeFarPct">용적률 <span class="unit">%</span></label>
-                <input type="number" id="homeFarPct" inputmode="decimal" placeholder="예: 250" min="0" step="0.1" />
-              </div>
-              <div class="hf">
-                <label for="homeBcrPct">건폐율 <span class="unit">%</span></label>
-                <input type="number" id="homeBcrPct" inputmode="decimal" placeholder="예: 20" min="0" max="100" step="0.1" />
-              </div>
+              <div class="hf-stat"><span>용적률</span><output id="homeFarOut">—</output></div>
+              <div class="hf-stat"><span>건폐율</span><output id="homeBcrOut">—</output></div>
               <div class="hf">
                 <label for="optimizerAreaM2">연면적 <span class="unit">㎡</span></label>
                 <input type="number" id="optimizerAreaM2" inputmode="decimal" placeholder="예: 10000" min="0" step="0.01" value="${inputs.areaM2 || ""}" />
@@ -1340,7 +1338,6 @@
       var key = el.type === "checkbox" ? String(!!v) : (v == null ? "" : String(v));
       if (!force && homeLastSynced[pair[0]] === key) return;
       homeLastSynced[pair[0]] = key;
-      if (pair[0] === "optimizerAreaM2") homeRatio.farSrc = "area";
       if (el.type === "checkbox") el.checked = !!v;
       else el.value = v == null ? "" : v;
     });
@@ -1367,6 +1364,7 @@
     rangeEl.value = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0;
     rangeEl.classList.toggle("is-empty", !Number.isFinite(v));
     setSliderFill(rangeEl);
+    updateTargetGrade();
   }
 
   function setSliderFill(rangeEl) {
@@ -1431,60 +1429,74 @@
     return parseFloat(el.value, 10);
   }
 
-  /* 대지면적 기준 환산 상태
-   * farSrc: "area"(연면적이 기준 → 용적률 계산) | "far"(용적률이 기준 → 연면적 계산)
-   * bcrSrc: "fp"(건축면적이 기준 → 건폐율 계산) | "bcr"(건폐율이 기준 → 건축면적 계산)
-   * below: 연면적에 들어 있는 지하 면적(형상 분석에서만 알 수 있음). 용적률은 지상 연면적으로 본다. */
-  var homeRatio = { farSrc: "area", bcrSrc: "fp", below: 0, footprint: NaN };
+  /* 형상 분석에서 얻은 값
+   * below: 연면적에 들어 있는 지하 면적. 용적률은 지상 연면적으로 본다.
+   * footprint: 건축면적. 건폐율과 대지면적 슬라이더(건축면적의 1~10배)에 쓴다. */
+  var homeRatio = { below: 0, footprint: NaN };
+  var SITE_MUL_MIN = 1;
+  var SITE_MUL_MAX = 10;
+  var SITE_MUL_DEFAULT = 2;
 
-  function setFieldValue(id, v, digits) {
-    var el = document.getElementById(id);
-    if (!el || document.activeElement === el) return;
-    if (!Number.isFinite(v)) { el.value = ""; return; }
-    var f = Math.pow(10, digits);
-    el.value = String(Math.round(v * f) / f);
+  /** 현재 건축면적(㎡): 형상 분석값 */
+  function getHomeFootprint() {
+    return Number.isFinite(homeRatio.footprint) && homeRatio.footprint > 0 ? homeRatio.footprint : NaN;
   }
 
+  /** 용적률·건폐율은 입력하지 않고 대지면적·연면적·건축면적에서 계산만 한다 */
   function recalcRatios() {
     var site = readHomeNumber("optimizerSiteAreaM2");
     var hasSite = Number.isFinite(site) && site > 0;
-    var far = readHomeNumber("homeFarPct");
     var area = readHomeNumber("optimizerAreaM2");
     var below = homeRatio.below || 0;
-    if (homeRatio.farSrc === "far") {
-      if (hasSite && Number.isFinite(far) && far >= 0) setFieldValue("optimizerAreaM2", site * far / 100 + below, 2);
-    } else if (hasSite && Number.isFinite(area) && area > 0) {
-      setFieldValue("homeFarPct", Math.max(0, area - below) / site * 100, 1);
-    } else if (homeRatio.farSrc === "area") {
-      setFieldValue("homeFarPct", NaN, 1);
-    }
-    var bcr = readHomeNumber("homeBcrPct");
-    if (homeRatio.bcrSrc === "bcr") {
-      homeRatio.footprint = hasSite && Number.isFinite(bcr) && bcr > 0 ? site * bcr / 100 : NaN;
-    } else if (Number.isFinite(homeRatio.footprint) && homeRatio.footprint > 0) {
-      setFieldValue("homeBcrPct", hasSite ? homeRatio.footprint / site * 100 : NaN, 1);
-    }
+    var fp = getHomeFootprint();
+    setText("homeFarOut", hasSite && Number.isFinite(area) && area > 0 ? fmtNum(Math.max(0, area - below) / site * 100, 1) + "%" : "—");
+    setText("homeBcrOut", hasSite && Number.isFinite(fp) ? fmtNum(fp / site * 100, 1) + "%" : "—");
+    syncSiteSlider();
   }
 
-  /** 현재 건축면적(㎡): 형상 분석값 또는 대지면적 × 건폐율 */
-  function getHomeFootprint() {
-    return Number.isFinite(homeRatio.footprint) && homeRatio.footprint > 0 ? homeRatio.footprint : NaN;
+  function syncSiteSlider() {
+    var range = document.getElementById("homeSiteRange");
+    var sub = document.getElementById("homeSiteMul");
+    if (!range) return;
+    var fp = getHomeFootprint();
+    var site = readHomeNumber("optimizerSiteAreaM2");
+    range.disabled = !Number.isFinite(fp);
+    if (!Number.isFinite(fp)) {
+      range.value = String(SITE_MUL_DEFAULT);
+      range.classList.add("is-empty");
+      setSliderFill(range);
+      if (sub) sub.textContent = "자동 분석 후 조절";
+      return;
+    }
+    var mul = Number.isFinite(site) && site > 0 ? site / fp : NaN;
+    range.classList.toggle("is-empty", !Number.isFinite(mul));
+    if (Number.isFinite(mul)) range.value = String(Math.min(SITE_MUL_MAX, Math.max(SITE_MUL_MIN, mul)));
+    setSliderFill(range);
+    if (sub) {
+      if (!Number.isFinite(mul)) sub.textContent = "건축면적 ×1~10";
+      else if (mul < SITE_MUL_MIN - 1e-9) sub.textContent = "⚠ 건축면적보다 작음";
+      else sub.textContent = "건축면적 ×" + fmtNum(mul, 1);
+    }
   }
 
   function updateHomeDerived() {
     var el = document.getElementById("homeDerived");
     if (!el) return;
-    var site = readHomeNumber("optimizerSiteAreaM2");
     var fp = getHomeFootprint();
     var parts = [];
-    if (!(Number.isFinite(site) && site > 0)) {
-      parts.push("대지면적을 넣으면 용적률↔연면적, 건폐율↔건축면적이 서로 환산됩니다.");
-    } else {
-      parts.push(Number.isFinite(fp) ? "건축면적 ≈ " + nowrap(fmtNum(fp, 0) + "㎡") : "건폐율을 넣으면 지열 배치 면적을 구합니다.");
-      if (homeRatio.below > 0) parts.push("연면적에 지하 " + nowrap(fmtNum(homeRatio.below, 0) + "㎡") + " 포함");
-      else if (homeRatio.farSrc === "far") parts.push("연면적 = 대지 × 용적률(지하 제외)");
-    }
+    if (Number.isFinite(fp)) parts.push("건축면적 ≈ " + nowrap(fmtNum(fp, 0) + "㎡"));
+    if (homeRatio.below > 0) parts.push("연면적에 지하 " + nowrap(fmtNum(homeRatio.below, 0) + "㎡") + " 포함(용적률 제외)");
+    if (!parts.length) parts.push("용적률·건폐율은 대지면적으로 자동 계산합니다. 건폐율은 형상 자동 분석 후 나옵니다.");
     el.innerHTML = parts.join(" · ");
+  }
+
+  function updateTargetGrade() {
+    var el = document.getElementById("homeTargetGrade");
+    if (!el) return;
+    var v = readHomeNumber("optimizerTargetSelfSufficiency");
+    if (!Number.isFinite(v)) { el.textContent = "0~100%"; return; }
+    var g = getGradeFromSelfSufficiency(v);
+    el.textContent = g ? "ZEB " + g + "등급 수준" : "ZEB 등급 미만";
   }
 
   /** 홈 입력칸에서 추천 계산 조건을 읽는다. 해석 방식은 기존 runOptimizer와 같다. */
@@ -1597,11 +1609,30 @@
         });
       });
     }
-    /* 대지면적·용적률·건폐율·연면적은 서로 환산한다. 마지막에 손댄 쪽을 기준으로 다른 쪽을 계산 */
-    bindHomeField("optimizerSiteAreaM2", function () { recalcRatios(); });
-    bindHomeField("homeFarPct", function () { homeRatio.farSrc = "far"; recalcRatios(); });
-    bindHomeField("optimizerAreaM2", function () { homeRatio.farSrc = "area"; recalcRatios(); });
-    bindHomeField("homeBcrPct", function () { homeRatio.bcrSrc = "bcr"; recalcRatios(); });
+    var targetRange = document.getElementById("homeTargetRange");
+    if (targetRange && targetEl) {
+      targetRange.addEventListener("input", function () {
+        targetEl.value = targetRange.value;
+        inputs.optimizerTargetSelfSufficiency = targetEl.value;
+        syncTargetSlider();
+        updateHomeStale();
+      });
+    }
+    /* 용적률·건폐율은 계산만 한다 */
+    bindHomeField("optimizerSiteAreaM2", recalcRatios);
+    bindHomeField("optimizerAreaM2", recalcRatios);
+    var siteRange = document.getElementById("homeSiteRange");
+    if (siteRange) {
+      siteRange.addEventListener("input", function () {
+        var fp = getHomeFootprint();
+        var siteEl = document.getElementById("optimizerSiteAreaM2");
+        if (!Number.isFinite(fp) || !siteEl) return;
+        siteEl.value = String(Math.round(fp * parseFloat(siteRange.value)));
+        recalcRatios();
+        updateHomeDerived();
+        updateHomeStale();
+      });
+    }
     bindHomeField("optimizerRoofAreaM2", null);
     ["optimizerHouseholdCount", "homeAvgDedicatedAreaM2", "homeSafetyFactor"].forEach(function (id) {
       bindHomeField(id, null);
@@ -1706,7 +1737,7 @@
   function precheckHomeConditions() {
     var c = getHomeConditions();
     if (!Number.isFinite(c.target) || c.target < 0 || c.target > 100) return { error: "목표 자립률을 0~100 사이 숫자로 입력해 주세요.", field: "optimizerTargetSelfSufficiency" };
-    if (!Number.isFinite(c.area) || c.area <= 0) return { error: "연면적을 입력해 주세요. 용적률을 넣거나 건물 형상을 자동 분석해도 됩니다.", field: "optimizerAreaM2" };
+    if (!Number.isFinite(c.area) || c.area <= 0) return { error: "연면적을 입력하거나 건물 형상을 자동 분석해 주세요.", field: "optimizerAreaM2" };
     return null;
   }
 
@@ -1774,6 +1805,10 @@
     }
     showModelError("");
     homeModel = { model: model, label: label, isDemo: isDemo, analyzed: false };
+    homeRatio.below = 0;
+    homeRatio.footprint = NaN;
+    recalcRatios();
+    updateHomeDerived();
     var empty = document.getElementById("modelEmpty");
     if (empty) empty.hidden = true;
     var badge = document.getElementById("modelBadge");
@@ -1829,10 +1864,11 @@
     var roofEl = document.getElementById("optimizerRoofAreaM2");
     if (areaEl && Number.isFinite(m.gfa.total) && m.gfa.total > 0) areaEl.value = String(Math.round(m.gfa.total * 100) / 100);
     if (roofEl) roofEl.value = m.rooftopArea > 0 ? String(Math.round(m.rooftopArea * 100) / 100) : "0";
-    homeRatio.farSrc = "area";
-    homeRatio.bcrSrc = "fp";
     homeRatio.below = Number.isFinite(m.gfa.below) && m.gfa.below > 0 ? m.gfa.below : 0;
     homeRatio.footprint = m.footprintArea > 0 ? m.footprintArea : NaN;
+    /* 대지면적이 비어 있으면 건축면적의 2배로 채운다(슬라이더로 1~10배 조절) */
+    var siteFill = document.getElementById("optimizerSiteAreaM2");
+    if (siteFill && siteFill.value === "" && Number.isFinite(homeRatio.footprint)) siteFill.value = String(Math.round(homeRatio.footprint * SITE_MUL_DEFAULT));
     recalcRatios();
     updateHomeDerived();
     updateHomeConditionSummary();
@@ -1845,11 +1881,6 @@
       summaryBtn.hidden = false;
       summaryBtn.innerHTML = nowrap("연면적 " + fmtNum(m.gfa.total, 0) + "㎡") + " · " + nowrap("건축 " + fmtNum(m.footprintArea, 0) + "㎡") + " · " + nowrap(m.floorsAbove + "층") + " <span class=\"model-summary-more\" aria-hidden=\"true\">ⓘ</span>";
       summaryBtn.setAttribute("aria-label", "형상 분석 결과 자세히 보기");
-    }
-    var site = readHomeNumber("optimizerSiteAreaM2");
-    if (!(Number.isFinite(site) && site > 0)) {
-      var siteEl = document.getElementById("optimizerSiteAreaM2");
-      if (siteEl) siteEl.focus({ preventScroll: true });
     }
   }
 
@@ -3157,7 +3188,7 @@
   function planBuildingShape(L) {
     var fp = getHomeFootprint();
     if (!Number.isFinite(fp) || fp <= 0) return null;
-    var plan = homeModel && homeModel.analyzed && homeRatio.bcrSrc === "fp" ? homeModel.model.footprintPlan : null;
+    var plan = homeModel && homeModel.analyzed ? homeModel.model.footprintPlan : null;
     var rects = [];
     var inside;
     if (plan && plan.rows && plan.rows.length) {
@@ -3259,7 +3290,7 @@
     if (warn) note = "⚠ " + s + "m 간격이면 " + fmtNum(need - pts.length, 0) + "공이 모자랍니다. 간격을 줄이거나 대지면적·건축면적을 확인해 주세요.";
     else if (need > 0) note = s + "m 간격으로 " + fmtNum(pts.length, 0) + "자리 중 " + fmtNum(used, 0) + "공을 씁니다.";
     else note = "지열을 넣지 않았습니다.";
-    if (!shape) note += " 건축면적을 몰라 대지 전체에 배치했습니다(건폐율 입력 또는 자동 분석).";
+    if (!shape) note += " 건축면적을 몰라 대지 전체에 배치했습니다(형상 자동 분석 필요).";
     var noteEl = document.getElementById("resBoreNote");
     if (noteEl) {
       noteEl.textContent = note;

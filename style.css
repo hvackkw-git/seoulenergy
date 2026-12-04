@@ -1020,3 +1020,24 @@ body.sheet-open { overflow: hidden; }
   box-shadow: 0 -2px 0 0 var(--navy), 0 2px 0 0 var(--navy), -2px 0 0 0 var(--navy), 2px 0 0 0 var(--navy);
 }
 .bore .metric-list { margin-top: 4px; }
+
+/* 대지면적·목표 자립률 슬라이더, 용적률·건폐율 계산값 */
+.slider.slider-sm { height: 28px; margin: 2px 0 0; }
+.slider.slider-sm::-webkit-slider-runnable-track { height: 8px; }
+.slider.slider-sm::-webkit-slider-thumb { width: 18px; height: 22px; margin-top: -7px; }
+.slider.slider-sm::-moz-range-thumb { width: 18px; height: 22px; }
+.slider:disabled { cursor: default; opacity: 0.45; }
+.hf-sub { display: block; font-size: 11.5px; line-height: 1.3; color: var(--ink-faint); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hf-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 10px;
+  background: var(--surface-2);
+  border: 1px dashed var(--line-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.hf-stat output { font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
