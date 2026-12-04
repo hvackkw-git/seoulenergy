@@ -42,7 +42,17 @@
 
   var COST_PER_M2 = 2500000;
 
-  var currentTab = 1;
+  /** 첫 화면은 간이 분석(기존 '최적값찾기' 탭 4번 패널) */
+  var currentTab = 4;
+  var TAB_TITLES = {
+    1: "투자비산출",
+    2: "경제성분석",
+    3: "민감도분석",
+    4: "간이 분석",
+    5: "최종보고서",
+    6: "단위 환산",
+    7: "저장·불러오기"
+  };
 
   var SAVE_SLOT_KEY = "seoulEnergy_slot_";
 
@@ -163,6 +173,7 @@
       });
     }
     refreshAll();
+    onSlotDataLoaded();
   }
 
   function updateSlotButtons() {
@@ -269,34 +280,27 @@
   function render() {
     app.innerHTML = `
       <div class="card">
-        <div class="card-header">
-          <h1>SE Platform</h1>
-          <div class="tab-buttons">
-            <button type="button" class="tab-btn ${currentTab === 1 ? "is-active" : ""}" data-tab="1">투자비산출</button>
-            <button type="button" class="tab-btn ${currentTab === 2 ? "is-active" : ""}" data-tab="2">경제성분석</button>
-            <button type="button" class="tab-btn ${currentTab === 3 ? "is-active" : ""}" data-tab="3">민감도분석</button>
-            <button type="button" class="tab-btn ${currentTab === 4 ? "is-active" : ""}" data-tab="4">최적값찾기</button>
-            <button type="button" class="tab-btn ${currentTab === 5 ? "is-active" : ""}" data-tab="5">최종보고서</button>
-            <button type="button" class="tab-btn ${currentTab === 6 ? "is-active" : ""}" data-tab="6">간이계산기</button>
+        <header class="app-bar">
+          <div class="app-bar-title">
+            <span class="app-brand">SE Platform</span>
+            <h1 class="app-page-title" id="appPageTitle">${TAB_TITLES[currentTab] || ""}</h1>
           </div>
-          <div class="save-slot-frame">
-            <div class="developer-slot-buttons" aria-label="개발자 프리셋">
-              ${[1,2,3,4,5,6,7,8,9,10].map(function(n) { return "<button type=\"button\" class=\"dev-slot-btn\" data-dev-slot=\"" + n + "\" aria-label=\"개발자 슬롯 " + n + "\">" + n + "</button>"; }).join("")}
-            </div>
-            <div class="save-slot-second-row">
-              <div class="slot-buttons" aria-label="저장 슬롯 불러오기">
-                ${[1,2,3,4,5,6,7,8,9,10].map(function(n) { return "<button type=\"button\" class=\"slot-btn\" data-slot=\"" + n + "\" aria-label=\"슬롯 " + n + " 불러오기\">" + n + "</button>"; }).join("")}
-              </div>
-              <div class="save-row">
-                <label class="save-row-label">저장 슬롯</label>
-                <select id="saveSlotTab1" class="save-slot-select" aria-label="저장 슬롯">
-                  ${[1,2,3,4,5,6,7,8,9,10].map(function(n) { return "<option value=\"" + n + "\">" + n + "</option>"; }).join("")}
-                </select>
-                <button type="button" id="saveBtnTab1" class="save-submit-btn">저장</button>
-                <button type="button" id="saveDeleteBtn1" class="save-delete-btn">삭제</button>
-              </div>
-            </div>
-          </div>
+          <button type="button" class="app-menu-btn" id="appMenuBtn" aria-expanded="false" aria-controls="appMenu">메뉴</button>
+        </header>
+        <nav id="appMenu" class="app-menu" hidden aria-label="전체 메뉴">
+          <p class="app-menu-group">빠른 분석</p>
+          <button type="button" class="tab-btn ${currentTab === 4 ? "is-active" : ""}" data-tab="4">간이 분석<span class="tab-btn-desc">부지 조건 → 추천 조합</span></button>
+          <p class="app-menu-group">상세 분석</p>
+          <button type="button" class="tab-btn ${currentTab === 1 ? "is-active" : ""}" data-tab="1">투자비산출<span class="tab-btn-desc">설비 용량·열수송관 직접 입력</span></button>
+          <button type="button" class="tab-btn ${currentTab === 2 ? "is-active" : ""}" data-tab="2">경제성분석<span class="tab-btn-desc">에너지 단가·NPV·IRR</span></button>
+          <button type="button" class="tab-btn ${currentTab === 3 ? "is-active" : ""}" data-tab="3">민감도분석<span class="tab-btn-desc">변수별 시나리오 비교</span></button>
+          <button type="button" class="tab-btn ${currentTab === 5 ? "is-active" : ""}" data-tab="5">최종보고서<span class="tab-btn-desc">출력·엑셀 내보내기</span></button>
+          <p class="app-menu-group">도구</p>
+          <button type="button" class="tab-btn ${currentTab === 6 ? "is-active" : ""}" data-tab="6">단위 환산<span class="tab-btn-desc">kW↔USRT, 면적↔태양광 용량, 개략 단가</span></button>
+          <button type="button" class="tab-btn ${currentTab === 7 ? "is-active" : ""}" data-tab="7">저장·불러오기<span class="tab-btn-desc">슬롯 10개, 개발자 프리셋</span></button>
+        </nav>
+        <div class="app-back-row" id="appBackRow" ${currentTab === 4 ? "hidden" : ""}>
+          <button type="button" class="tab-btn app-back-btn" data-tab="4">‹ 간이 분석으로</button>
         </div>
         <div id="tabPanel1" class="tab-panel ${currentTab === 1 ? "is-active" : ""}">
 
@@ -657,7 +661,6 @@
             </div>
           </div>
         </div>
-        </div>
 
         <div id="tabPanel3" class="tab-panel ${currentTab === 3 ? "is-active" : ""}">
           <div class="sensitivity-section">
@@ -712,44 +715,90 @@
         </div>
 
         <div id="tabPanel4" class="tab-panel ${currentTab === 4 ? "is-active" : ""}">
-          <p class="sub">최적값찾기</p>
+          <p class="home-lead">부지 조건과 목표를 넣고 추천 조합을 확인하세요.</p>
           <div class="optimizer-section">
-            <div class="optimizer-inputs-row">
-              <div class="optimizer-field">
-                <label for="optimizerTargetSelfSufficiency">자립률 목표 <span class="unit">(%)</span></label>
-                <input type="number" id="optimizerTargetSelfSufficiency" placeholder="예: 40" min="0" max="100" step="0.1" value="${inputs.optimizerTargetSelfSufficiency}" />
+            <section class="panel" aria-labelledby="homeSiteTitle">
+              <h2 class="panel-title" id="homeSiteTitle">부지 조건</h2>
+              <div class="field">
+                <label for="optimizerSiteAreaM2">대지면적 <span class="unit">(㎡)</span></label>
+                <input type="number" id="optimizerSiteAreaM2" inputmode="decimal" placeholder="예: 5000" min="0" step="0.01" />
+                <p class="field-hint">지열 천공 배치 상한 계산에 씁니다(7m 간격).</p>
               </div>
-              <div class="optimizer-field">
-                <label for="optimizerAreaM2">연면적 <span class="unit">(m²)</span></label>
-                <input type="number" id="optimizerAreaM2" placeholder="예: 10000" min="0" step="0.01" value="${inputs.areaM2 || ""}" />
+              <div class="field">
+                <label for="optimizerAreaM2">연면적 <span class="unit">(㎡)</span></label>
+                <input type="number" id="optimizerAreaM2" inputmode="decimal" placeholder="예: 10000" min="0" step="0.01" value="${inputs.areaM2 || ""}" />
+                <details class="far-helper" id="homeFarHelper">
+                  <summary>용적률로 개략 면적 구하기</summary>
+                  <div class="far-helper-row">
+                    <label for="homeFarPct">용적률 <span class="unit">(%)</span></label>
+                    <input type="number" id="homeFarPct" inputmode="decimal" placeholder="예: 250" min="0" step="0.1" />
+                  </div>
+                  <p class="far-helper-out">용적률 기준 개략 면적 <strong id="homeFarArea" class="nowrap">—</strong></p>
+                  <button type="button" class="btn btn-small" id="homeFarApplyBtn" disabled>연면적 칸에 넣기</button>
+                  <p class="field-hint">대지면적 × 용적률 ÷ 100. 지하층 등은 빠진 개략값이므로, 실제 연면적을 알면 위 칸에 직접 입력하세요.</p>
+                </details>
               </div>
-              <div class="optimizer-field">
-                <label for="optimizerHouseholdCount">세대수 <span class="unit">(세대)</span></label>
-                <input type="number" id="optimizerHouseholdCount" placeholder="예: 100" min="0" step="1" value="${inputs.householdCount || ""}" />
+              <div class="field">
+                <label for="optimizerRoofAreaM2">옥상면적 <span class="unit">(㎡)</span></label>
+                <input type="number" id="optimizerRoofAreaM2" inputmode="decimal" placeholder="예: 1000" min="0" step="0.01" />
+                <p class="field-hint">태양광 설치 가능 면적 = 옥상면적의 70%</p>
               </div>
-              <div class="optimizer-field">
-                <label for="optimizerRoofAreaM2">옥상면적 <span class="unit">(m²)</span></label>
-                <input type="number" id="optimizerRoofAreaM2" placeholder="예: 500" min="0" step="0.01" />
-              </div>
-              <div class="optimizer-field">
-                <label for="optimizerSiteAreaM2">부지면적 <span class="unit">(m²)</span></label>
-                <input type="number" id="optimizerSiteAreaM2" placeholder="예: 49" min="0" step="0.01" />
-              </div>
-            </div>
-            <div class="optimizer-row">
-              <div class="optimizer-row-head">
-                <span class="optimizer-row-label">최적화 기준</span>
-              </div>
-              <div class="optimizer-toggle-wrap">
-                <div class="optimizer-toggle" role="group" aria-label="최적화 기준 선택">
-                  <button type="button" class="optimizer-toggle-btn ${inputs.optimizerMode === "investment" ? "is-active" : ""}" data-optimizer-mode="investment">초기투자비 중심</button>
-                  <button type="button" class="optimizer-toggle-btn ${inputs.optimizerMode === "economics" ? "is-active" : ""}" data-optimizer-mode="economics">경제성 중심</button>
+            </section>
+
+            <section class="panel" aria-labelledby="homeTargetTitle">
+              <div class="panel-title-row">
+                <h2 class="panel-title" id="homeTargetTitle">목표 자립률</h2>
+                <div class="exact-input">
+                  <input type="number" id="optimizerTargetSelfSufficiency" inputmode="decimal" aria-label="목표 자립률 (%)" placeholder="예: 40" min="0" max="100" step="0.1" value="${inputs.optimizerTargetSelfSufficiency}" />
+                  <span class="unit">%</span>
                 </div>
-                <label class="optimizer-geo-check"><input type="checkbox" id="optimizerGeothermalOptimize" ${inputs.geothermalOptimize ? "checked" : ""}> 지열 최적화</label>
-                <label class="optimizer-geo-check"><input type="checkbox" id="optimizerCheckDistrictHeating" ${inputs.checkDistrictHeating ? "checked" : ""}> 지역난방</label>
-                <button type="button" id="optimizerRunBtn" class="optimizer-run-btn">RUN</button>
               </div>
-            </div>
+              <input type="range" id="homeTargetRange" class="slider" min="0" max="100" step="1" value="${inputs.optimizerTargetSelfSufficiency || 0}" aria-label="목표 자립률 슬라이더" />
+              <div class="slider-scale" aria-hidden="true"><span>0</span><span>20</span><span>40</span><span>60</span><span>80</span><span>100</span></div>
+            </section>
+
+            <details class="panel conditions" id="homeConditions">
+              <summary>
+                <span class="conditions-title">상세 조건</span>
+                <span class="conditions-summary" id="homeConditionSummary"></span>
+              </summary>
+              <div class="conditions-body">
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="optimizerHouseholdCount">세대수 <span class="unit">(세대)</span></label>
+                    <input type="number" id="optimizerHouseholdCount" inputmode="numeric" placeholder="예: 100" min="0" step="1" value="${inputs.householdCount || ""}" />
+                  </div>
+                  <div class="field">
+                    <label for="homeAvgDedicatedAreaM2">평균 전용면적 <span class="unit">(㎡)</span></label>
+                    <input type="number" id="homeAvgDedicatedAreaM2" inputmode="decimal" placeholder="85" min="0" step="0.01" value="${inputs.avgDedicatedAreaM2 || ""}" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="check"><input type="checkbox" id="optimizerCheckDistrictHeating" ${inputs.checkDistrictHeating ? "checked" : ""}> 지역난방 공급</label>
+                  <p class="field-hint">지열 비공급 세대는 지역난방으로 보고 1차에너지 소요량을 계산합니다.</p>
+                </div>
+                <div class="field" id="homeSafetyRow" ${inputs.checkDistrictHeating ? "" : "hidden"}>
+                  <label for="homeSafetyFactor">1차에너지 안전율 <span class="unit">(지역난방 구역)</span></label>
+                  <input type="number" id="homeSafetyFactor" inputmode="decimal" placeholder="1" min="0.01" step="0.01" value="${inputs.primaryEnergySafetyFactor || ""}" />
+                </div>
+                <div class="field">
+                  <span class="field-label">추천 우선순위</span>
+                  <div class="optimizer-toggle" role="group" aria-label="추천 우선순위">
+                    <button type="button" class="optimizer-toggle-btn ${inputs.optimizerMode === "investment" ? "is-active" : ""}" data-optimizer-mode="investment" aria-pressed="${inputs.optimizerMode === "investment"}">초기투자비 중심</button>
+                    <button type="button" class="optimizer-toggle-btn ${inputs.optimizerMode === "economics" ? "is-active" : ""}" data-optimizer-mode="economics" aria-pressed="${inputs.optimizerMode === "economics"}">경제성 중심</button>
+                  </div>
+                  <p class="field-hint">초기투자비 중심은 옥상 태양광을, 경제성 중심은 지열을 먼저 채웁니다. 부족분은 BAPV·BIPV로 채웁니다.</p>
+                </div>
+                <div class="field">
+                  <label class="check"><input type="checkbox" id="optimizerGeothermalOptimize" ${inputs.geothermalOptimize ? "checked" : ""}> 지열 최적화</label>
+                  <p class="field-hint">경제성 분석 기준 투자비에서 지열 비용을 절반으로 봅니다. 추가 투자비(설비비)에는 영향이 없습니다.</p>
+                </div>
+                <p class="field-hint">전기·가스 단가와 열수송관은 상세 메뉴(경제성분석·투자비산출)에 입력된 값을 그대로 씁니다.</p>
+              </div>
+            </details>
+
+            <p class="home-error" id="homeError" role="alert" hidden></p>
+            <button type="button" id="optimizerRunBtn" class="btn btn-primary btn-block">추천 조합 보기</button>
             <div id="optimizerResult" class="optimizer-result" aria-live="polite"></div>
           </div>
         </div>
@@ -820,7 +869,7 @@
         </div>
 
         <div id="tabPanel6" class="tab-panel ${currentTab === 6 ? "is-active" : ""}">
-          <p class="sub">간이계산기</p>
+          <p class="home-lead">간이계산기: 단위 환산과 개략 단가를 확인합니다. 다른 입력값에는 영향을 주지 않습니다.</p>
           <div class="calc-section">
             <h3 class="calc-title">지열 단위 변환</h3>
             <div class="calc-row">
@@ -864,32 +913,46 @@
             </div>
           </div>
         </div>
+
+        <div id="tabPanel7" class="tab-panel ${currentTab === 7 ? "is-active" : ""}">
+          <div class="save-slot-frame">
+            <section class="panel">
+              <h2 class="panel-title">불러오기</h2>
+              <p class="field-hint">진하게 표시된 슬롯에 저장된 값이 있습니다. 누르면 상세 분석 입력값을 불러옵니다.</p>
+              <div class="slot-buttons" aria-label="저장 슬롯 불러오기">
+                ${[1,2,3,4,5,6,7,8,9,10].map(function(n) { return "<button type=\"button\" class=\"slot-btn\" data-slot=\"" + n + "\" aria-label=\"슬롯 " + n + " 불러오기\">" + n + "</button>"; }).join("")}
+              </div>
+            </section>
+            <section class="panel">
+              <h2 class="panel-title">현재 입력 저장</h2>
+              <p class="field-hint">상세 분석에 반영된 값만 저장됩니다. 간이 분석의 대지·옥상면적, 용적률과 슬라이더 미리보기 값은 저장되지 않습니다.</p>
+              <div class="save-row">
+                <label class="save-row-label" for="saveSlotTab1">저장 슬롯</label>
+                <select id="saveSlotTab1" class="save-slot-select" aria-label="저장 슬롯">
+                  ${[1,2,3,4,5,6,7,8,9,10].map(function(n) { return "<option value=\"" + n + "\">" + n + "</option>"; }).join("")}
+                </select>
+                <button type="button" id="saveBtnTab1" class="btn btn-primary save-submit-btn">저장</button>
+                <button type="button" id="saveDeleteBtn1" class="btn save-delete-btn">삭제</button>
+              </div>
+            </section>
+            <section class="panel">
+              <h2 class="panel-title">개발자 프리셋</h2>
+              <div class="developer-slot-buttons" aria-label="개발자 프리셋">
+                ${[1,2,3,4,5,6,7,8,9,10].map(function(n) { return "<button type=\"button\" class=\"dev-slot-btn\" data-dev-slot=\"" + n + "\" aria-label=\"개발자 슬롯 " + n + "\">" + n + "</button>"; }).join("")}
+              </div>
+            </section>
+          </div>
+        </div>
       </div>
     `;
 
-    document.querySelectorAll(".tab-btn").forEach(function (btn) {
+    app.querySelectorAll(".tab-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var tab = parseInt(btn.getAttribute("data-tab"), 10);
-        currentTab = tab;
-        app.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("is-active"); });
-        app.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.remove("is-active"); });
-        btn.classList.add("is-active");
-        var panel = document.getElementById("tabPanel" + tab);
-        if (panel) panel.classList.add("is-active");
-        if (tab === 3) updateSensitivityTable();
-        if (tab === 4) {
-          var oa = document.getElementById("optimizerAreaM2");
-          if (oa) oa.value = inputs.areaM2 || "";
-          var oh = document.getElementById("optimizerHouseholdCount");
-          if (oh) oh.value = inputs.householdCount || "";
-          var oGeo = document.getElementById("optimizerGeothermalOptimize");
-          if (oGeo) oGeo.checked = !!inputs.geothermalOptimize;
-          var oDistrict = document.getElementById("optimizerCheckDistrictHeating");
-          if (oDistrict) oDistrict.checked = !!inputs.checkDistrictHeating;
-        }
-        if (tab === 5) updateFinalReport();
+        showTab(tab);
       });
     });
+    bindAppMenu();
 
     var tab2Ids = ["smpWonPerKwh", "gasWonPerMj"];
     tab2Ids.forEach(function (id) {
@@ -1129,14 +1192,336 @@
     updateSensitivityTable();
   }
 
+  /** 탭 전환. 기존 탭별 갱신 동작(민감도·보고서)은 그대로 유지 */
+  function showTab(tab) {
+    if (!TAB_TITLES[tab]) return;
+    currentTab = tab;
+    app.querySelectorAll(".tab-btn").forEach(function (b) {
+      var on = parseInt(b.getAttribute("data-tab"), 10) === tab;
+      b.classList.toggle("is-active", on);
+      if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    app.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.remove("is-active"); });
+    var panel = document.getElementById("tabPanel" + tab);
+    if (panel) panel.classList.add("is-active");
+    var titleEl = document.getElementById("appPageTitle");
+    if (titleEl) titleEl.textContent = TAB_TITLES[tab];
+    var backRow = document.getElementById("appBackRow");
+    if (backRow) backRow.hidden = tab === 4;
+    closeAppMenu();
+    if (tab === 3) updateSensitivityTable();
+    if (tab === 4) {
+      syncHomeFromInputs(false);
+      refreshHomePreview();
+    }
+    if (tab === 5) updateFinalReport();
+    window.scrollTo(0, 0);
+  }
+
+  function closeAppMenu() {
+    var menu = document.getElementById("appMenu");
+    var btn = document.getElementById("appMenuBtn");
+    if (menu) menu.hidden = true;
+    if (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      btn.textContent = "메뉴";
+    }
+    document.body.classList.remove("menu-open");
+  }
+
+  function bindAppMenu() {
+    var menu = document.getElementById("appMenu");
+    var btn = document.getElementById("appMenuBtn");
+    if (!menu || !btn) return;
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (menu.hidden) {
+        menu.hidden = false;
+        btn.setAttribute("aria-expanded", "true");
+        btn.textContent = "닫기";
+        document.body.classList.add("menu-open");
+        var active = menu.querySelector(".tab-btn.is-active") || menu.querySelector(".tab-btn");
+        if (active) active.focus();
+      } else {
+        closeAppMenu();
+      }
+    });
+    document.addEventListener("click", function (e) {
+      if (menu.hidden) return;
+      if (menu.contains(e.target) || btn.contains(e.target)) return;
+      closeAppMenu();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !menu.hidden) {
+        closeAppMenu();
+        btn.focus();
+      }
+    });
+  }
+
+  /* ───────── 간이 분석(홈) ─────────
+   * 홈 입력칸은 상세 입력(inputs)과 분리된 임시 조건이다. '상세 분석에 반영'을 누를 때만
+   * inputs·DOM에 쓴다. 추천 계산과 슬라이더 미리보기는 withScenarioInputs로 inputs를
+   * 잠시 바꿔 기존 계산 함수를 호출한 뒤 원래 값으로 되돌린다. */
+
+  /** 홈 필드 ↔ inputs 키. 상세 탭에서 값이 바뀌면 홈을 열 때 따라온다. */
+  var HOME_SYNC_FIELDS = [
+    ["optimizerAreaM2", "areaM2"],
+    ["optimizerHouseholdCount", "householdCount"],
+    ["homeAvgDedicatedAreaM2", "avgDedicatedAreaM2"],
+    ["homeSafetyFactor", "primaryEnergySafetyFactor"],
+    ["optimizerCheckDistrictHeating", "checkDistrictHeating"],
+    ["optimizerGeothermalOptimize", "geothermalOptimize"]
+  ];
+  var homeLastSynced = {};
+  var homeRec = null;
+  var homePreview = null;
+
+  /** 미리보기 슬라이더 범위용: 1차에너지 생산 계수(kWh/yr per kW·kWp). calcPrimaryEnergyProduction과 같은 값 */
+  var SLIDER_GEO_KWH_PER_KW = 638;
+  var SLIDER_PV_KWH_PER_KWP = 2000;
+  /** 태양광 면적 환산: 간이계산기와 같은 1㎡당 100W(0.1 kWp/㎡), 옥상 설치 가능 비율 70% */
+  var PV_KWP_PER_M2 = 0.1;
+  var ROOF_USABLE_RATIO = 0.7;
+
+  function syncHomeFromInputs(force) {
+    HOME_SYNC_FIELDS.forEach(function (pair) {
+      var el = document.getElementById(pair[0]);
+      if (!el) return;
+      var v = inputs[pair[1]];
+      var key = el.type === "checkbox" ? String(!!v) : (v == null ? "" : String(v));
+      if (!force && homeLastSynced[pair[0]] === key) return;
+      homeLastSynced[pair[0]] = key;
+      if (el.type === "checkbox") el.checked = !!v;
+      else el.value = v == null ? "" : v;
+    });
+    syncModeButtons();
+    syncTargetSlider();
+    updateSafetyRowVisibility();
+    updateHomeConditionSummary();
+    updateFarHelper();
+    updateHomeStale();
+  }
+
+  function syncModeButtons() {
+    app.querySelectorAll(".optimizer-toggle-btn").forEach(function (b) {
+      var on = b.getAttribute("data-optimizer-mode") === inputs.optimizerMode;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function syncTargetSlider() {
+    var targetEl = document.getElementById("optimizerTargetSelfSufficiency");
+    var rangeEl = document.getElementById("homeTargetRange");
+    if (!targetEl || !rangeEl) return;
+    var v = parseFloat(targetEl.value, 10);
+    rangeEl.value = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0;
+    rangeEl.classList.toggle("is-empty", !Number.isFinite(v));
+    setSliderFill(rangeEl);
+  }
+
+  function setSliderFill(rangeEl) {
+    var min = parseFloat(rangeEl.min) || 0;
+    var max = parseFloat(rangeEl.max) || 100;
+    var val = parseFloat(rangeEl.value) || 0;
+    var pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    rangeEl.style.setProperty("--fill", Math.max(0, Math.min(100, pct)) + "%");
+  }
+
+  function updateSafetyRowVisibility() {
+    var check = document.getElementById("optimizerCheckDistrictHeating");
+    var row = document.getElementById("homeSafetyRow");
+    if (check && row) row.hidden = !check.checked;
+  }
+
+  function fmtNum(n, maxDigits) {
+    if (!Number.isFinite(n)) return "—";
+    return n.toLocaleString("ko-KR", { maximumFractionDigits: maxDigits == null ? 1 : maxDigits });
+  }
+
+  /** 금액을 억/만 원 단위로 (숫자·단위 분리 반환) */
+  function formatEok(n) {
+    if (!Number.isFinite(n)) return { num: "—", unit: "" };
+    var abs = Math.abs(n);
+    var sign = n < 0 ? "-" : "";
+    if (abs >= 1e8) {
+      var eok = abs / 1e8;
+      var digits = eok >= 100 ? 1 : (eok >= 10 ? 2 : 3);
+      return { num: sign + eok.toLocaleString("ko-KR", { maximumFractionDigits: digits }), unit: "억 원" };
+    }
+    if (abs >= 1e4) return { num: sign + Math.round(abs / 1e4).toLocaleString("ko-KR"), unit: "만 원" };
+    return { num: sign + Math.round(abs).toLocaleString("ko-KR"), unit: "원" };
+  }
+
+  function eokText(n) {
+    var f = formatEok(n);
+    return f.num + f.unit;
+  }
+
+  function nowrap(text) {
+    return "<span class=\"nowrap\">" + text + "</span>";
+  }
+
+  function updateHomeConditionSummary() {
+    var el = document.getElementById("homeConditionSummary");
+    if (!el) return;
+    var hh = document.getElementById("optimizerHouseholdCount");
+    var district = document.getElementById("optimizerCheckDistrictHeating");
+    var geoOpt = document.getElementById("optimizerGeothermalOptimize");
+    var parts = [];
+    parts.push(hh && hh.value !== "" ? "세대수 " + fmtNum(parseFloat(hh.value, 10), 0) : "세대수 미입력");
+    parts.push(district && district.checked ? "지역난방" : "지역난방 없음");
+    parts.push(inputs.optimizerMode === "economics" ? "경제성 중심" : "초기투자비 중심");
+    if (geoOpt && geoOpt.checked) parts.push("지열 최적화");
+    el.innerHTML = parts.map(nowrap).join(" · ");
+  }
+
+  function readHomeNumber(id) {
+    var el = document.getElementById(id);
+    if (!el || el.value === "") return NaN;
+    return parseFloat(el.value, 10);
+  }
+
+  function updateFarHelper() {
+    var out = document.getElementById("homeFarArea");
+    var btn = document.getElementById("homeFarApplyBtn");
+    if (!out || !btn) return;
+    var site = readHomeNumber("optimizerSiteAreaM2");
+    var far = readHomeNumber("homeFarPct");
+    if (Number.isFinite(site) && site > 0 && Number.isFinite(far) && far > 0) {
+      var area = site * far / 100;
+      out.textContent = "≈ " + fmtNum(area, 1) + " ㎡";
+      btn.disabled = false;
+      btn.setAttribute("data-area", String(Math.round(area * 100) / 100));
+    } else {
+      out.textContent = Number.isFinite(far) && far > 0 ? "대지면적을 입력하세요" : "—";
+      btn.disabled = true;
+      btn.removeAttribute("data-area");
+    }
+  }
+
+  /** 홈 입력칸에서 추천 계산 조건을 읽는다. 해석 방식은 기존 runOptimizer와 같다. */
+  function getHomeConditions() {
+    var roofVal = readHomeNumber("optimizerRoofAreaM2");
+    var siteVal = readHomeNumber("optimizerSiteAreaM2");
+    if (!Number.isFinite(roofVal) || roofVal < 0) roofVal = 0;
+    if (!Number.isFinite(siteVal) || siteVal < 0) siteVal = 0;
+    var householdVal = document.getElementById("optimizerHouseholdCount").value;
+    var householdNum = householdVal === "" ? 0 : parseFloat(householdVal, 10);
+    if (!Number.isFinite(householdNum) || householdNum < 0) householdNum = 0;
+    var avgEl = document.getElementById("homeAvgDedicatedAreaM2");
+    var safetyEl = document.getElementById("homeSafetyFactor");
+    var districtEl = document.getElementById("optimizerCheckDistrictHeating");
+    var geoOptEl = document.getElementById("optimizerGeothermalOptimize");
+    return {
+      target: readHomeNumber("optimizerTargetSelfSufficiency"),
+      area: readHomeNumber("optimizerAreaM2"),
+      roof: roofVal,
+      site: siteVal,
+      households: householdNum,
+      avgArea: avgEl ? avgEl.value : inputs.avgDedicatedAreaM2,
+      safety: safetyEl ? safetyEl.value : inputs.primaryEnergySafetyFactor,
+      district: districtEl ? !!districtEl.checked : !!inputs.checkDistrictHeating,
+      geoOpt: geoOptEl ? !!geoOptEl.checked : !!inputs.geothermalOptimize,
+      mode: inputs.optimizerMode
+    };
+  }
+
+  function sameConditions(a, b) {
+    if (!a || !b) return false;
+    var keys = ["target", "area", "roof", "site", "households", "avgArea", "safety", "district", "geoOpt", "mode"];
+    for (var i = 0; i < keys.length; i++) {
+      var x = a[keys[i]];
+      var y = b[keys[i]];
+      if (typeof x === "number" && typeof y === "number" && isNaN(x) && isNaN(y)) continue;
+      if (String(x) !== String(y)) return false;
+    }
+    return true;
+  }
+
+  /** inputs를 잠시 시나리오 값으로 바꿔 fn을 실행하고 반드시 원래대로 되돌린다 */
+  function withScenarioInputs(cond, caps, fn) {
+    var saved = {};
+    var k;
+    for (k in inputs) {
+      if (inputs.hasOwnProperty(k)) saved[k] = inputs[k];
+    }
+    try {
+      inputs.areaM2 = cond.area;
+      inputs.householdCount = cond.households;
+      inputs.avgDedicatedAreaM2 = cond.avgArea;
+      inputs.primaryEnergySafetyFactor = cond.safety;
+      inputs.checkDistrictHeating = cond.district;
+      inputs.geothermalOptimize = cond.geoOpt;
+      inputs.optimizerMode = cond.mode;
+      if (caps) {
+        inputs.geothermalCapacityKw = caps.geo;
+        inputs.solarPvKwp = caps.pv;
+        inputs.solarBapvKwp = caps.bapv;
+        inputs.solarBipvKwp = caps.bipv;
+      }
+      return fn();
+    } finally {
+      for (k in inputs) {
+        if (inputs.hasOwnProperty(k) && !saved.hasOwnProperty(k)) delete inputs[k];
+      }
+      for (k in saved) {
+        if (saved.hasOwnProperty(k)) inputs[k] = saved[k];
+      }
+    }
+  }
+
+  /** 주어진 조건·용량에 대해 상세 분석(투자비산출·경제성분석)과 같은 계산 함수로 지표를 구한다 */
+  function evaluateScenario(cond, caps) {
+    return withScenarioInputs(cond, caps, function () {
+      var totalCost = getTotalEnergyFacilityCost(false, false);
+      var econCost = getTotalEnergyFacilityCost(inputs.geothermalOptimize, true);
+      var taxSave = getAcquisitionTaxSaveAmount();
+      var annualSave = getTotalEnergyCostSaveAmount();
+      var proj = getProjectionDataFromParams(econCost, taxSave, annualSave);
+      var equipmentCost = (parseFloat(caps.geo) || 0) * GEOTHERMAL_WON_PER_KW +
+        (parseFloat(caps.pv) || 0) * PV_WON_PER_KW +
+        (parseFloat(caps.bapv) || 0) * BAPV_WON_PER_KW +
+        (parseFloat(caps.bipv) || 0) * BIPV_WON_PER_KW;
+      return {
+        rate: getSelfSufficiencyRate(),
+        production: calcPrimaryEnergyProduction(),
+        required: getPrimaryEnergyRequired(),
+        totalCost: totalCost,
+        pipeCost: totalCost - equipmentCost,
+        econCost: econCost,
+        taxSave: taxSave,
+        costAfterTax: Number.isFinite(totalCost) ? Math.max(0, totalCost - (taxSave || 0)) : NaN,
+        annualSave: annualSave,
+        npv: calcNPV(proj.cashFlows, DISCOUNT_RATE),
+        irr: calcIRR(proj.cashFlows)
+      };
+    });
+  }
+
   function bindOptimizerInputs() {
     var targetEl = document.getElementById("optimizerTargetSelfSufficiency");
+    var targetRange = document.getElementById("homeTargetRange");
     if (targetEl) {
       targetEl.addEventListener("input", function () {
         inputs.optimizerTargetSelfSufficiency = targetEl.value;
+        syncTargetSlider();
+        updateHomeStale();
       });
       targetEl.addEventListener("change", function () {
         inputs.optimizerTargetSelfSufficiency = targetEl.value;
+        syncTargetSlider();
+        updateHomeStale();
+      });
+    }
+    if (targetRange && targetEl) {
+      targetRange.addEventListener("input", function () {
+        targetEl.value = targetRange.value;
+        inputs.optimizerTargetSelfSufficiency = targetEl.value;
+        targetRange.classList.remove("is-empty");
+        setSliderFill(targetRange);
+        updateHomeStale();
       });
     }
     app.querySelectorAll(".optimizer-toggle-btn").forEach(function (btn) {
@@ -1144,33 +1529,43 @@
         var mode = btn.getAttribute("data-optimizer-mode");
         if (mode !== "investment" && mode !== "economics") return;
         inputs.optimizerMode = mode;
-        app.querySelectorAll(".optimizer-toggle-btn").forEach(function (b) { b.classList.remove("is-active"); });
-        btn.classList.add("is-active");
+        syncModeButtons();
+        updateHomeConditionSummary();
+        updateHomeStale();
       });
     });
-    var geoOptEl = document.getElementById("optimizerGeothermalOptimize");
-    if (geoOptEl) {
-      geoOptEl.addEventListener("change", function () {
-        inputs.geothermalOptimize = geoOptEl.checked;
-        var geoOptTab2 = document.getElementById("geothermalOptimize");
-        if (geoOptTab2) geoOptTab2.checked = geoOptEl.checked;
+    ["optimizerSiteAreaM2", "optimizerAreaM2", "optimizerRoofAreaM2", "optimizerHouseholdCount", "homeAvgDedicatedAreaM2", "homeSafetyFactor", "homeFarPct"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", function () {
+        updateFarHelper();
+        updateHomeConditionSummary();
+        updateHomeStale();
       });
-    }
-    var districtOptEl = document.getElementById("optimizerCheckDistrictHeating");
-    if (districtOptEl) {
-      districtOptEl.addEventListener("change", function () {
-        inputs.checkDistrictHeating = districtOptEl.checked;
-        var checkDistrictEl = document.getElementById("checkDistrictHeating");
-        if (checkDistrictEl) checkDistrictEl.checked = !!inputs.checkDistrictHeating;
-        updateGeothermalHouseholds();
-        updatePrimaryEnergyRequired();
-        updateSelfSufficiencyRate();
-        updateReportGrade();
-        updateAcquisitionTaxSave();
+    });
+    ["optimizerCheckDistrictHeating", "optimizerGeothermalOptimize"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("change", function () {
+        updateSafetyRowVisibility();
+        updateHomeConditionSummary();
+        updateHomeStale();
+      });
+    });
+    var farBtn = document.getElementById("homeFarApplyBtn");
+    if (farBtn) {
+      farBtn.addEventListener("click", function () {
+        var v = farBtn.getAttribute("data-area");
+        var areaEl = document.getElementById("optimizerAreaM2");
+        if (!v || !areaEl) return;
+        areaEl.value = v;
+        updateHomeStale();
+        areaEl.focus();
       });
     }
     var runBtn = document.getElementById("optimizerRunBtn");
     if (runBtn) runBtn.addEventListener("click", runOptimizer);
+    syncHomeFromInputs(true);
   }
 
   function updateCalcGeo() {
@@ -1941,195 +2336,513 @@
     return maxUSRT * KW_PER_USRT;
   }
 
-  /** 자립률 목표에 맞춰 지열·PV·BAPV·BIPV 채우기 (옥상/부지 제한 반영) 후 결과 표시 */
-  function runOptimizer() {
-    var resultEl = document.getElementById("optimizerResult");
-    var targetVal = parseFloat(document.getElementById("optimizerTargetSelfSufficiency").value, 10);
+  /** 자립률 목표에 맞춰 지열·PV·BAPV·BIPV 채우기 (옥상/부지 제한 반영).
+   *  기존 runOptimizer의 추천 알고리즘을 그대로 옮긴 것으로, 계산 순서·상수·반복 조건은 바꾸지 않았다.
+   *  달라진 점: 입력을 DOM 대신 cond로 받고, inputs는 계산 뒤 원래 값으로 되돌린다. */
+  function findRecommendation(cond) {
+    var targetVal = cond.target;
     if (!Number.isFinite(targetVal) || targetVal < 0 || targetVal > 100) {
-      if (resultEl) resultEl.innerHTML = "<p class=\"optimizer-result-error\">자립률 목표를 0~100 사이 숫자로 입력해 주세요.</p>";
-      return;
+      return { error: "목표 자립률을 0~100 사이 숫자로 입력해 주세요.", field: "optimizerTargetSelfSufficiency" };
     }
     /* 히스테리시스: 사용자가 입력한 자립률보다 0.1% 높은 값을 내부 목표로 사용 */
     var internalTargetVal = targetVal + 0.1;
-    var areaVal = parseFloat(document.getElementById("optimizerAreaM2").value, 10);
+    var areaVal = cond.area;
     if (!Number.isFinite(areaVal) || areaVal <= 0) {
-      if (resultEl) resultEl.innerHTML = "<p class=\"optimizer-result-error\">연면적을 입력해 주세요.</p>";
-      return;
+      return { error: "연면적을 입력해 주세요.", field: "optimizerAreaM2" };
     }
-    var roofVal = parseFloat(document.getElementById("optimizerRoofAreaM2").value, 10);
-    var siteVal = parseFloat(document.getElementById("optimizerSiteAreaM2").value, 10);
-    if (!Number.isFinite(roofVal) || roofVal < 0) roofVal = 0;
-    if (!Number.isFinite(siteVal) || siteVal < 0) siteVal = 0;
+    var roofVal = cond.roof;
+    var siteVal = cond.site;
 
-    var geoOptCheck = document.getElementById("optimizerGeothermalOptimize");
-    if (geoOptCheck) inputs.geothermalOptimize = geoOptCheck.checked;
-    var geoOptTab2 = document.getElementById("geothermalOptimize");
-    if (geoOptTab2) geoOptTab2.checked = !!inputs.geothermalOptimize;
-    var districtOptCheck = document.getElementById("optimizerCheckDistrictHeating");
-    if (districtOptCheck) inputs.checkDistrictHeating = districtOptCheck.checked;
-
-    var householdVal = document.getElementById("optimizerHouseholdCount").value;
-    var householdNum = householdVal === "" ? 0 : parseFloat(householdVal, 10);
-    if (!Number.isFinite(householdNum) || householdNum < 0) householdNum = 0;
-
-    inputs.areaM2 = areaVal;
-    inputs.householdCount = householdNum;
-    var areaEl = document.getElementById("areaM2");
-    var householdEl = document.getElementById("householdCount");
-    if (areaEl) areaEl.value = areaVal;
-    if (householdEl) householdEl.value = householdNum;
-
-    var required = getPrimaryEnergyRequired();
-    if (required == null || !Number.isFinite(required) || required <= 0) {
-      if (resultEl) resultEl.innerHTML = "<p class=\"optimizer-result-error\">연면적을 확인해 주세요.</p>";
-      return;
-    }
-    var maxPv = getMaxPvKwpFromRoof(roofVal);
-    var maxGeo = getMaxGeoKwFromSite(siteVal);
-    var mode = inputs.optimizerMode;
-    var districtHeating = !!inputs.checkDistrictHeating;
-
-    var geo = 0;
-    var pv = 0;
-    var bapv = 0;
-    var bipv = 0;
-    var maxIter = 20;
-    var iter = 0;
-
-    /* 지역난방 선택 시: 지열 설치량에 따라 1차에너지 소요량(required)이 바뀌므로,
-       목표 자립률을 만족할 때까지 required 갱신하며 반복 계산 */
-    for (;;) {
-      inputs.geothermalCapacityKw = geo;
-      required = getPrimaryEnergyRequired();
-      if (required == null || !Number.isFinite(required) || required <= 0) break;
-      var targetProduction = (internalTargetVal / 100) * required;
-      var remaining = targetProduction;
-
-      if (mode === "investment") {
-        pv = Math.min(maxPv, remaining / 2000);
-        if (!Number.isFinite(pv) || pv < 0) pv = 0;
-        remaining -= pv * 2000;
-        geo = Math.min(maxGeo, remaining / 638);
-        if (!Number.isFinite(geo) || geo < 0) geo = 0;
-        remaining -= geo * 638;
-        if (remaining > 0) {
-          bapv = remaining / 1111;
-          if (!Number.isFinite(bapv) || bapv < 0) bapv = 0;
-          remaining -= bapv * 1111;
-          if (remaining > 0) bipv = remaining / 1111;
-        }
-      } else {
-        geo = Math.min(maxGeo, remaining / 638);
-        if (!Number.isFinite(geo) || geo < 0) geo = 0;
-        remaining -= geo * 638;
-        pv = Math.min(maxPv, remaining / 2000);
-        if (!Number.isFinite(pv) || pv < 0) pv = 0;
-        remaining -= pv * 2000;
-        if (remaining > 0) {
-          bapv = remaining / 1111;
-          if (!Number.isFinite(bapv) || bapv < 0) bapv = 0;
-          remaining -= bapv * 1111;
-          if (remaining > 0) bipv = remaining / 1111;
-        }
+    return withScenarioInputs(cond, null, function () {
+      var required = getPrimaryEnergyRequired();
+      if (required == null || !Number.isFinite(required) || required <= 0) {
+        return { error: "연면적을 확인해 주세요.", field: "optimizerAreaM2" };
       }
+      var maxPv = getMaxPvKwpFromRoof(roofVal);
+      var maxGeo = getMaxGeoKwFromSite(siteVal);
+      var mode = inputs.optimizerMode;
+      var districtHeating = !!inputs.checkDistrictHeating;
 
-      var actualProduction = geo * 638 + pv * 2000 + bapv * 1111 + bipv * 1111;
-      var shortfall = targetProduction - actualProduction;
-      if (shortfall > 1e-6) {
-        if (bipv > 0) bipv += shortfall / 1111;
-        else if (bapv > 0) bapv += shortfall / 1111;
-        else if (geo > 0) geo += shortfall / 638;
-        else if (pv > 0) pv += shortfall / 2000;
-      }
-      actualProduction = geo * 638 + pv * 2000 + bapv * 1111 + bipv * 1111;
+      var geo = 0;
+      var pv = 0;
+      var bapv = 0;
+      var bipv = 0;
+      var maxIter = 20;
+      var iter = 0;
 
-      if (!districtHeating) break;
-      inputs.geothermalCapacityKw = geo;
-      var requiredAfter = getPrimaryEnergyRequired();
-      if (requiredAfter == null || !Number.isFinite(requiredAfter) || requiredAfter <= 0) break;
-      var rateAfter = (actualProduction / requiredAfter) * 100;
-      if (rateAfter >= internalTargetVal - 0.01 || iter >= maxIter - 1) {
-        required = requiredAfter;
-        break;
-      }
-      iter++;
-    }
-
-    var m = getScenarioMetrics(geo, pv, bapv, bipv, required);
-    var rate = m.selfSufficiencyRate;
-    if (rate == null || !Number.isFinite(rate) || rate < internalTargetVal - 0.5) {
-      if (resultEl) resultEl.innerHTML = "<p class=\"optimizer-result-error\">자립률 " + targetVal + "%를 만족하는 조합을 찾지 못했습니다. 옥상면적·부지면적을 늘리거나 목표를 낮춰 주세요.</p>";
-      return;
-    }
-
-    var html = "<div class=\"optimizer-result-box\">";
-    html += "<h4 class=\"optimizer-result-title\">최적 시나리오</h4>";
-    html += "<ul class=\"optimizer-result-list\">";
-    html += "<li><strong>연면적</strong> " + (areaVal % 1 === 0 ? areaVal : areaVal.toFixed(1)) + " m²</li>";
-    html += "<li><strong>세대수</strong> " + (householdNum % 1 === 0 ? householdNum : householdNum.toFixed(0)) + " 세대</li>";
-    html += "<li><strong>지열</strong> " + (geo % 1 === 0 ? geo : geo.toFixed(1)) + " kW</li>";
-    html += "<li><strong>PV</strong> " + (pv % 1 === 0 ? pv : pv.toFixed(1)) + " kWp</li>";
-    if (bapv > 0.01) html += "<li><strong>BAPV</strong> " + (bapv % 1 === 0 ? bapv : bapv.toFixed(1)) + " kWp</li>";
-    if (bipv > 0.01) html += "<li><strong>BIPV</strong> " + (bipv % 1 === 0 ? bipv : bipv.toFixed(1)) + " kWp</li>";
-    html += "<li><strong>자립률</strong> " + (rate != null && Number.isFinite(rate) ? rate.toFixed(1) : "—") + " %</li>";
-    html += "<li><strong>추가 투자비(경제성 기준)</strong> " + formatWon(m.investment) + "</li>";
-    html += "<li><strong>NPV</strong> " + (Number.isFinite(m.npv) ? formatWon(Math.round(m.npv)) : "—") + "</li>";
-    html += "<li><strong>IRR</strong> " + (Number.isFinite(m.irr) ? (m.irr * 100).toFixed(2) + "%" : "—") + "</li>";
-    html += "</ul>";
-    html += "<button type=\"button\" class=\"optimizer-apply-btn\" id=\"optimizerApplyBtn\">이 결과를 투자비산출에 반영</button>";
-    html += "</div>";
-    if (resultEl) resultEl.innerHTML = html;
-
-    var applyBtn = document.getElementById("optimizerApplyBtn");
-    if (applyBtn) {
-      applyBtn.addEventListener("click", function () {
-        inputs.areaM2 = areaVal;
-        inputs.householdCount = householdNum;
+      /* 지역난방 선택 시: 지열 설치량에 따라 1차에너지 소요량(required)이 바뀌므로,
+         목표 자립률을 만족할 때까지 required 갱신하며 반복 계산 */
+      for (;;) {
         inputs.geothermalCapacityKw = geo;
-        inputs.solarPvKwp = pv;
-        inputs.solarBapvKwp = bapv > 0.01 ? bapv : "";
-        inputs.solarBipvKwp = bipv > 0.01 ? bipv : "";
-        inputs.checkGeothermal = geo > 0;
-        inputs.checkPv = pv > 0;
-        inputs.checkBapv = bapv > 0.01;
-        inputs.checkBipv = bipv > 0.01;
-        var areaInput = document.getElementById("areaM2");
-        var householdInput = document.getElementById("householdCount");
-        var geoEl = document.getElementById("geothermalCapacityKw");
-        var pvEl = document.getElementById("solarPvKwp");
-        var bapvEl = document.getElementById("solarBapvKwp");
-        var bipvEl = document.getElementById("solarBipvKwp");
-        var checkGeo = document.getElementById("checkGeothermal");
-        var checkPv = document.getElementById("checkPv");
-        var checkBapv = document.getElementById("checkBapv");
-        var checkBipv = document.getElementById("checkBipv");
-        var rowGeo = document.getElementById("renewableRowGeothermal");
-        var rowPv = document.getElementById("renewableRowPv");
-        var rowBapv = document.getElementById("renewableRowBapv");
-        var rowBipv = document.getElementById("renewableRowBipv");
-        if (areaInput) areaInput.value = areaVal;
-        if (householdInput) householdInput.value = householdNum;
-        if (geoEl) geoEl.value = geo;
-        if (pvEl) pvEl.value = pv;
-        if (bapvEl) bapvEl.value = bapv > 0.01 ? bapv : "";
-        if (bipvEl) bipvEl.value = bipv > 0.01 ? bipv : "";
-        if (checkGeo) { checkGeo.checked = geo > 0; if (rowGeo) rowGeo.style.display = geo > 0 ? "block" : "none"; }
-        if (checkPv) { checkPv.checked = pv > 0; if (rowPv) rowPv.style.display = pv > 0 ? "block" : "none"; }
-        if (checkBapv) { checkBapv.checked = bapv > 0.01; if (rowBapv) rowBapv.style.display = bapv > 0.01 ? "block" : "none"; }
-        if (checkBipv) { checkBipv.checked = bipv > 0.01; if (rowBipv) rowBipv.style.display = bipv > 0.01 ? "block" : "none"; }
-        var geoOptCheck = document.getElementById("optimizerGeothermalOptimize");
-        if (geoOptCheck) inputs.geothermalOptimize = geoOptCheck.checked;
-        var geoOptTab2 = document.getElementById("geothermalOptimize");
-        if (geoOptTab2) geoOptTab2.checked = !!inputs.geothermalOptimize;
-        var districtOptCheck = document.getElementById("optimizerCheckDistrictHeating");
-        if (districtOptCheck) {
-          inputs.checkDistrictHeating = districtOptCheck.checked;
-          var checkDistrictEl = document.getElementById("checkDistrictHeating");
-          if (checkDistrictEl) checkDistrictEl.checked = !!inputs.checkDistrictHeating;
+        required = getPrimaryEnergyRequired();
+        if (required == null || !Number.isFinite(required) || required <= 0) break;
+        var targetProduction = (internalTargetVal / 100) * required;
+        var remaining = targetProduction;
+
+        if (mode === "investment") {
+          pv = Math.min(maxPv, remaining / 2000);
+          if (!Number.isFinite(pv) || pv < 0) pv = 0;
+          remaining -= pv * 2000;
+          geo = Math.min(maxGeo, remaining / 638);
+          if (!Number.isFinite(geo) || geo < 0) geo = 0;
+          remaining -= geo * 638;
+          if (remaining > 0) {
+            bapv = remaining / 1111;
+            if (!Number.isFinite(bapv) || bapv < 0) bapv = 0;
+            remaining -= bapv * 1111;
+            if (remaining > 0) bipv = remaining / 1111;
+          }
+        } else {
+          geo = Math.min(maxGeo, remaining / 638);
+          if (!Number.isFinite(geo) || geo < 0) geo = 0;
+          remaining -= geo * 638;
+          pv = Math.min(maxPv, remaining / 2000);
+          if (!Number.isFinite(pv) || pv < 0) pv = 0;
+          remaining -= pv * 2000;
+          if (remaining > 0) {
+            bapv = remaining / 1111;
+            if (!Number.isFinite(bapv) || bapv < 0) bapv = 0;
+            remaining -= bapv * 1111;
+            if (remaining > 0) bipv = remaining / 1111;
+          }
         }
-        refreshAll();
+
+        var actualProduction = geo * 638 + pv * 2000 + bapv * 1111 + bipv * 1111;
+        var shortfall = targetProduction - actualProduction;
+        if (shortfall > 1e-6) {
+          if (bipv > 0) bipv += shortfall / 1111;
+          else if (bapv > 0) bapv += shortfall / 1111;
+          else if (geo > 0) geo += shortfall / 638;
+          else if (pv > 0) pv += shortfall / 2000;
+        }
+        actualProduction = geo * 638 + pv * 2000 + bapv * 1111 + bipv * 1111;
+
+        if (!districtHeating) break;
+        inputs.geothermalCapacityKw = geo;
+        var requiredAfter = getPrimaryEnergyRequired();
+        if (requiredAfter == null || !Number.isFinite(requiredAfter) || requiredAfter <= 0) break;
+        var rateAfter = (actualProduction / requiredAfter) * 100;
+        if (rateAfter >= internalTargetVal - 0.01 || iter >= maxIter - 1) {
+          required = requiredAfter;
+          break;
+        }
+        iter++;
+      }
+
+      var m = getScenarioMetrics(geo, pv, bapv, bipv, required);
+      var rate = m.selfSufficiencyRate;
+      if (rate == null || !Number.isFinite(rate) || rate < internalTargetVal - 0.5) {
+        return { error: "자립률 " + targetVal + "%를 만족하는 조합을 찾지 못했습니다. 옥상면적·대지면적을 늘리거나 목표를 낮춰 주세요." };
+      }
+      return {
+        geo: geo,
+        pv: pv,
+        bapv: bapv,
+        bipv: bipv,
+        rate: rate,
+        metrics: m,
+        required: required,
+        maxPv: maxPv,
+        maxGeo: maxGeo
+      };
+    });
+  }
+
+  function showHomeError(msg, fieldId) {
+    var el = document.getElementById("homeError");
+    if (!el) return;
+    if (!msg) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.textContent = msg;
+    el.hidden = false;
+    if (fieldId) {
+      var f = document.getElementById(fieldId);
+      if (f) {
+        var details = f.closest("details");
+        if (details) details.open = true;
+        f.focus();
+      }
+    }
+  }
+
+  /** '추천 조합 보기' */
+  function runOptimizer() {
+    var resultEl = document.getElementById("optimizerResult");
+    var cond = getHomeConditions();
+    var rec = findRecommendation(cond);
+    if (rec.error) {
+      homeRec = null;
+      homePreview = null;
+      if (resultEl) resultEl.innerHTML = "";
+      showHomeError(rec.error, rec.field);
+      return;
+    }
+    showHomeError("");
+    homeRec = {
+      cond: cond,
+      rec: { geo: rec.geo, pv: rec.pv, bapv: rec.bapv, bipv: rec.bipv },
+      maxGeo: rec.maxGeo,
+      maxPv: rec.maxPv,
+      required: rec.required
+    };
+    homePreview = { geo: rec.geo, pv: rec.pv, bapv: rec.bapv, bipv: rec.bipv };
+    renderHomeResult();
+    if (resultEl && resultEl.scrollIntoView) resultEl.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  function niceCeil(x) {
+    if (!Number.isFinite(x) || x <= 0) return 10;
+    var mag = Math.pow(10, Math.floor(Math.log10(x)));
+    var stepSize = mag / 2;
+    return Math.ceil(x / stepSize - 1e-9) * stepSize;
+  }
+
+  function capInputMarkup(prefix, label, unit, withSlider) {
+    var html = "";
+    if (withSlider) {
+      html += "<input type=\"range\" class=\"slider\" id=\"" + prefix + "Range\" aria-label=\"" + label + " (" + unit + ") 슬라이더\" />";
+      html += "<div class=\"slider-scale\" aria-hidden=\"true\"><span>0</span><span id=\"" + prefix + "Max\"></span></div>";
+    }
+    html += "<div class=\"equip-exact\"><label for=\"" + prefix + "Input\">" + (withSlider ? "직접 입력" : label) + "</label>";
+    html += "<div class=\"exact-input\"><input type=\"number\" id=\"" + prefix + "Input\" inputmode=\"decimal\" min=\"0\" step=\"0.1\" /><span class=\"unit\">" + unit + "</span></div></div>";
+    return html;
+  }
+
+  function renderHomeResult() {
+    var resultEl = document.getElementById("optimizerResult");
+    if (!resultEl || !homeRec) return;
+    var r = homeRec;
+    var hasFacade = r.rec.bapv > 0.01 || r.rec.bipv > 0.01;
+    var html = "";
+    html += "<section class=\"result\" aria-labelledby=\"resTitle\">";
+    html += "<div class=\"result-head\"><h2 class=\"panel-title\" id=\"resTitle\">추천 조합</h2><span class=\"state-badge\" id=\"resState\">추천안</span></div>";
+    html += "<p class=\"result-stale\" id=\"resStale\" hidden>입력 조건이 바뀌었습니다. ‘추천 조합 보기’를 다시 눌러 주세요.</p>";
+    html += "<div class=\"kpi-grid\">";
+    html += "<div class=\"kpi\"><span class=\"kpi-label\">예상 자립률</span><span class=\"kpi-value\"><strong id=\"resRate\">—</strong><span class=\"kpi-unit\">%</span></span><span class=\"kpi-sub\" id=\"resRateSub\"></span></div>";
+    html += "<div class=\"kpi\"><span class=\"kpi-label\">추가 투자비</span><span class=\"kpi-value\"><strong id=\"resCost\">—</strong><span class=\"kpi-unit\" id=\"resCostUnit\"></span></span><span class=\"kpi-sub\" id=\"resCostSub\"></span></div>";
+    html += "</div>";
+    html += "<p class=\"kpi-note\" id=\"resCostNote\">지열·태양광 설비비 합계, 취득세 경감 전 금액입니다.</p>";
+
+    html += "<div class=\"equip\">";
+    html += "<div class=\"equip-head\"><h3 class=\"equip-title\">지열</h3><span class=\"equip-value\"><strong id=\"resGeoVal\">—</strong> kW</span></div>";
+    html += "<p class=\"equip-sub\" id=\"resGeoSub\"></p>";
+    html += capInputMarkup("resGeo", "지열 용량", "kW", true);
+    html += "<p class=\"equip-limit\" id=\"resGeoLimit\"></p>";
+    html += "</div>";
+
+    html += "<div class=\"equip\">";
+    html += "<div class=\"equip-head\"><h3 class=\"equip-title\">옥상 태양광</h3><span class=\"equip-value\"><strong id=\"resPvVal\">—</strong> kWp</span></div>";
+    html += "<p class=\"equip-sub\" id=\"resPvSub\"></p>";
+    html += capInputMarkup("resPv", "옥상 태양광 용량", "kWp", true);
+    html += "<p class=\"equip-limit\" id=\"resPvLimit\"></p>";
+    html += "</div>";
+
+    if (hasFacade) {
+      html += "<div class=\"equip equip-facade\">";
+      html += "<div class=\"equip-head\"><h3 class=\"equip-title\">건물 외피 태양광</h3></div>";
+      html += "<p class=\"equip-sub\">옥상이 부족해 벽면·창호 등에 붙이는 태양광(BAPV·BIPV)으로 채운 양입니다. 옥상 설치 면적에는 포함되지 않습니다.</p>";
+      html += capInputMarkup("resBapv", "BAPV", "kWp", false);
+      html += "<p class=\"equip-sub\" id=\"resBapvSub\"></p>";
+      html += capInputMarkup("resBipv", "BIPV", "kWp", false);
+      html += "<p class=\"equip-sub\" id=\"resBipvSub\"></p>";
+      html += "</div>";
+    }
+
+    html += "<details class=\"result-more\"><summary>세부 지표</summary><dl class=\"metric-list\" id=\"resMetrics\"></dl></details>";
+    html += "<div class=\"result-actions\">";
+    html += "<button type=\"button\" class=\"btn\" id=\"resResetBtn\">원래 추천안으로 되돌리기</button>";
+    html += "<button type=\"button\" class=\"btn btn-primary\" id=\"resApplyBtn\">상세 분석에 반영</button>";
+    html += "</div>";
+    html += "<p class=\"field-hint\" id=\"resApplyHint\">반영 전까지 슬라이더 값은 미리보기이며, 상세 입력과 저장 데이터는 바뀌지 않습니다.</p>";
+    html += "<div class=\"apply-status\" id=\"resApplyStatus\" role=\"status\" hidden></div>";
+    html += "<p class=\"disclaimer\">현재 가정(설비 단가, 1차에너지 환산, 설치 면적 환산 등)에 따른 개략 추천안입니다. 시공 가능성이나 인증 등급을 보장하지 않습니다.</p>";
+    html += "</section>";
+    resultEl.innerHTML = html;
+
+    configureCapSlider("resGeo", r.maxGeo > 0 ? Math.max(r.maxGeo, r.rec.geo) : Math.max(r.rec.geo, r.required / SLIDER_GEO_KWH_PER_KW));
+    configureCapSlider("resPv", r.maxPv > 0 ? Math.max(r.maxPv, r.rec.pv) : Math.max(r.rec.pv, r.required / SLIDER_PV_KWH_PER_KWP));
+    bindCapControl("resGeo", "geo");
+    bindCapControl("resPv", "pv");
+    if (hasFacade) {
+      bindCapControl("resBapv", "bapv");
+      bindCapControl("resBipv", "bipv");
+    }
+    var resetBtn = document.getElementById("resResetBtn");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function () {
+        if (!homeRec) return;
+        homePreview = { geo: homeRec.rec.geo, pv: homeRec.rec.pv, bapv: homeRec.rec.bapv, bipv: homeRec.rec.bipv };
+        syncCapControls();
+        updateHomePreview();
       });
     }
+    var applyBtn = document.getElementById("resApplyBtn");
+    if (applyBtn) applyBtn.addEventListener("click", applyHomePreviewToDetail);
+    syncCapControls();
+    updateHomePreview();
+  }
+
+  function configureCapSlider(prefix, maxVal) {
+    var range = document.getElementById(prefix + "Range");
+    var maxEl = document.getElementById(prefix + "Max");
+    if (!range) return;
+    var max = niceCeil(maxVal);
+    range.min = "0";
+    range.max = String(max);
+    range.step = max > 2000 ? "1" : "0.1";
+    if (maxEl) maxEl.textContent = fmtNum(max, 1);
+  }
+
+  function capValueText(v) {
+    if (!Number.isFinite(v)) return "";
+    return String(Math.round(v * 10) / 10);
+  }
+
+  function syncCapControls() {
+    if (!homePreview) return;
+    [["resGeo", "geo"], ["resPv", "pv"], ["resBapv", "bapv"], ["resBipv", "bipv"]].forEach(function (pair) {
+      var v = homePreview[pair[1]];
+      var range = document.getElementById(pair[0] + "Range");
+      var input = document.getElementById(pair[0] + "Input");
+      if (range) {
+        if (v > parseFloat(range.max)) {
+          range.max = String(niceCeil(v));
+          var maxEl = document.getElementById(pair[0] + "Max");
+          if (maxEl) maxEl.textContent = fmtNum(parseFloat(range.max), 1);
+        }
+        range.value = v;
+        setSliderFill(range);
+      }
+      if (input && document.activeElement !== input) input.value = capValueText(v);
+    });
+  }
+
+  function bindCapControl(prefix, key) {
+    var range = document.getElementById(prefix + "Range");
+    var input = document.getElementById(prefix + "Input");
+    if (range) {
+      range.addEventListener("input", function () {
+        if (!homePreview) return;
+        var v = parseFloat(range.value);
+        if (!Number.isFinite(v) || v < 0) return;
+        homePreview[key] = v;
+        if (input) input.value = capValueText(v);
+        setSliderFill(range);
+        updateHomePreview();
+      });
+    }
+    if (input) {
+      input.addEventListener("input", function () {
+        if (!homePreview) return;
+        var v = input.value === "" ? 0 : parseFloat(input.value);
+        if (!Number.isFinite(v) || v < 0) {
+          input.setAttribute("aria-invalid", "true");
+          return;
+        }
+        input.removeAttribute("aria-invalid");
+        homePreview[key] = v;
+        syncCapControls();
+        updateHomePreview();
+      });
+      input.addEventListener("change", function () {
+        if (homePreview) input.value = capValueText(homePreview[key]);
+        input.removeAttribute("aria-invalid");
+      });
+    }
+  }
+
+  function setText(id, text) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  function setHtml(id, html) {
+    var el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  }
+
+  function isPreviewChanged() {
+    if (!homeRec || !homePreview) return false;
+    var a = homeRec.rec;
+    var b = homePreview;
+    return Math.abs(a.geo - b.geo) > 1e-9 || Math.abs(a.pv - b.pv) > 1e-9 || Math.abs(a.bapv - b.bapv) > 1e-9 || Math.abs(a.bipv - b.bipv) > 1e-9;
+  }
+
+  function signed(n, digits) {
+    var s = fmtNum(Math.abs(n), digits);
+    if (Math.abs(n) < Math.pow(10, -digits) / 2) return "±0";
+    return (n > 0 ? "+" : "−") + s;
+  }
+
+  /** 슬라이더 미리보기 갱신: 기존 계산식으로 자립률·투자비를 다시 구한다 (inputs는 바꾸지 않음) */
+  function updateHomePreview() {
+    if (!homeRec || !homePreview) return;
+    var r = homeRec;
+    var p = homePreview;
+    var ev = evaluateScenario(r.cond, p);
+    var base = evaluateScenario(r.cond, r.rec);
+    var changed = isPreviewChanged();
+    var target = r.cond.target;
+
+    setText("resRate", Number.isFinite(ev.rate) ? ev.rate.toFixed(2) : "—");
+    var rateLines = [];
+    if (Number.isFinite(ev.rate)) {
+      var gap = ev.rate - target;
+      rateLines.push(gap >= -0.005
+        ? "목표 " + nowrap(fmtNum(target, 1) + "%") + " 이상"
+        : "목표 " + nowrap(fmtNum(target, 1) + "%") + " 미달 " + nowrap("(−" + fmtNum(-gap, 2) + "%p)"));
+      if (changed && Number.isFinite(base.rate)) rateLines.push("추천안 대비 " + nowrap(signed(ev.rate - base.rate, 2) + "%p"));
+    }
+    setHtml("resRateSub", rateLines.map(function (t) { return "<span class=\"kpi-line\">" + t + "</span>"; }).join(""));
+    var rateBox = document.getElementById("resRate");
+    if (rateBox) rateBox.closest(".kpi").classList.toggle("is-below", Number.isFinite(ev.rate) && ev.rate - target < -0.005);
+
+    var cost = formatEok(ev.totalCost);
+    setText("resCost", cost.num);
+    setText("resCostUnit", cost.unit);
+    var costLines = [nowrap(formatWon(ev.totalCost))];
+    if (changed && Number.isFinite(base.totalCost)) costLines.push("추천안 대비 " + nowrap((ev.totalCost - base.totalCost >= 0 ? "+" : "−") + eokText(Math.abs(ev.totalCost - base.totalCost))));
+    setHtml("resCostSub", costLines.map(function (t) { return "<span class=\"kpi-line\">" + t + "</span>"; }).join(""));
+    var pipeNote = ev.pipeCost > 0.5 ? " 열수송관 " + eokText(ev.pipeCost) + "(투자비산출 입력값)이 포함되어 있습니다." : "";
+    setText("resCostNote", "지열·태양광 설비비 합계, 취득세 경감 전 금액입니다." + pipeNote);
+
+    /* 지열 */
+    setText("resGeoVal", fmtNum(p.geo, 1));
+    setHtml("resGeoSub", nowrap("≈ " + fmtNum(p.geo / KW_PER_USRT, 1) + " USRT") + " · " + nowrap("설비비 " + eokText(p.geo * GEOTHERMAL_WON_PER_KW)));
+    var geoLimit = "";
+    if (r.maxGeo > 0) {
+      geoLimit = "대지면적 " + fmtNum(r.cond.site, 1) + "㎡ 기준 배치 상한 " + fmtNum(r.maxGeo, 1) + " kW";
+      if (p.geo > r.maxGeo + 1e-6) geoLimit = "⚠ 상한 초과 · " + geoLimit;
+    } else {
+      geoLimit = "대지면적을 넣지 않아 추천에서는 지열을 배치하지 않았습니다. 슬라이더로 비교만 할 수 있습니다.";
+    }
+    setText("resGeoLimit", geoLimit);
+    var geoLimitEl = document.getElementById("resGeoLimit");
+    if (geoLimitEl) geoLimitEl.classList.toggle("is-warn", r.maxGeo > 0 && p.geo > r.maxGeo + 1e-6);
+
+    /* 옥상 태양광 */
+    var pvArea = p.pv / PV_KWP_PER_M2;
+    setText("resPvVal", fmtNum(p.pv, 1));
+    setHtml("resPvSub", nowrap("예상 설치 면적 ≈ " + fmtNum(pvArea, 0) + "㎡") + " · " + nowrap("설비비 " + eokText(p.pv * PV_WON_PER_KW)));
+    var pvLimit = "";
+    if (r.maxPv > 0) {
+      var usable = r.cond.roof * ROOF_USABLE_RATIO;
+      pvLimit = "설치 면적은 모듈 1㎡당 100W 환산값입니다. 옥상면적 " + fmtNum(r.cond.roof, 1) + "㎡ 중 설치 가능 " + fmtNum(usable, 1) + "㎡(70%), 최대 " + fmtNum(r.maxPv, 1) + " kWp";
+      if (p.pv > r.maxPv + 1e-6) pvLimit = "⚠ 설치 가능 면적 초과 · " + pvLimit;
+    } else {
+      pvLimit = "옥상면적을 넣지 않아 추천에서는 옥상 태양광을 배치하지 않았습니다. 설치 면적은 모듈 1㎡당 100W 환산값입니다.";
+    }
+    setText("resPvLimit", pvLimit);
+    var pvLimitEl = document.getElementById("resPvLimit");
+    if (pvLimitEl) pvLimitEl.classList.toggle("is-warn", r.maxPv > 0 && p.pv > r.maxPv + 1e-6);
+
+    /* BAPV·BIPV */
+    setHtml("resBapvSub", nowrap("설비비 " + eokText(p.bapv * BAPV_WON_PER_KW)));
+    setHtml("resBipvSub", nowrap("설비비 " + eokText(p.bipv * BIPV_WON_PER_KW)));
+
+    /* 세부 지표 */
+    var rows = [];
+    function row(label, value) { rows.push("<div class=\"metric-row\"><dt>" + label + "</dt><dd>" + nowrap(value) + "</dd></div>"); }
+    row("1차에너지 생산량", Number.isFinite(ev.production) ? fmtNum(ev.production, 0) + " kWh/yr" : "—");
+    row("1차에너지 소요량", Number.isFinite(ev.required) ? fmtNum(ev.required, 0) + " kWh/yr" : "—");
+    row("취득세 절감 추정", ev.taxSave != null && Number.isFinite(ev.taxSave) ? formatWon(ev.taxSave) : "해당 없음");
+    row("취득세 경감 적용 투자비", formatWon(ev.costAfterTax));
+    row("경제성 분석 기준 투자비", formatWon(ev.econCost));
+    row("연간 에너지비용 절감", Number.isFinite(ev.annualSave) ? formatWon(Math.round(ev.annualSave)) + "/yr" : "—");
+    row("NPV", Number.isFinite(ev.npv) ? formatWon(Math.round(ev.npv)) : "—");
+    row("IRR", Number.isFinite(ev.irr) ? (ev.irr * 100).toFixed(2) + "%" : "—");
+    setHtml("resMetrics", rows.join(""));
+
+    var state = document.getElementById("resState");
+    if (state) {
+      state.textContent = changed ? "조정한 값" : "추천안";
+      state.classList.toggle("is-changed", changed);
+    }
+    var resetBtn = document.getElementById("resResetBtn");
+    if (resetBtn) resetBtn.disabled = !changed;
+    updateHomeStale();
+  }
+
+  /** 홈으로 돌아올 때: 상세 탭의 단가·열수송관이 바뀌었을 수 있으므로 미리보기 재계산 */
+  function refreshHomePreview() {
+    if (homeRec && homePreview) updateHomePreview();
+  }
+
+  function updateHomeStale() {
+    var stale = document.getElementById("resStale");
+    var applyBtn = document.getElementById("resApplyBtn");
+    if (!stale || !homeRec) return;
+    var isStale = !sameConditions(homeRec.cond, getHomeConditions());
+    stale.hidden = !isStale;
+    if (applyBtn) applyBtn.disabled = isStale;
+  }
+
+  /** '상세 분석에 반영': 기존 '이 결과를 투자비산출에 반영'과 같은 방식으로 inputs·DOM에 쓴다 */
+  function applyHomePreviewToDetail() {
+    if (!homeRec || !homePreview) return;
+    var cond = homeRec.cond;
+    var geo = homePreview.geo;
+    var pv = homePreview.pv;
+    var bapv = homePreview.bapv;
+    var bipv = homePreview.bipv;
+    inputs.areaM2 = cond.area;
+    inputs.householdCount = cond.households;
+    inputs.avgDedicatedAreaM2 = cond.avgArea;
+    inputs.primaryEnergySafetyFactor = cond.safety;
+    inputs.geothermalCapacityKw = geo;
+    inputs.solarPvKwp = pv;
+    inputs.solarBapvKwp = bapv > 0.01 ? bapv : "";
+    inputs.solarBipvKwp = bipv > 0.01 ? bipv : "";
+    inputs.checkGeothermal = geo > 0;
+    inputs.checkPv = pv > 0;
+    inputs.checkBapv = bapv > 0.01;
+    inputs.checkBipv = bipv > 0.01;
+    inputs.geothermalOptimize = cond.geoOpt;
+    inputs.checkDistrictHeating = cond.district;
+    function setVal(id, v) {
+      var el = document.getElementById(id);
+      if (el) el.value = v;
+    }
+    setVal("areaM2", cond.area);
+    setVal("householdCount", cond.households);
+    setVal("avgDedicatedAreaM2", cond.avgArea);
+    setVal("primaryEnergySafetyFactor", cond.safety);
+    setVal("geothermalCapacityKw", geo);
+    setVal("solarPvKwp", pv);
+    setVal("solarBapvKwp", bapv > 0.01 ? bapv : "");
+    setVal("solarBipvKwp", bipv > 0.01 ? bipv : "");
+    [["checkGeothermal", "renewableRowGeothermal", geo > 0], ["checkPv", "renewableRowPv", pv > 0], ["checkBapv", "renewableRowBapv", bapv > 0.01], ["checkBipv", "renewableRowBipv", bipv > 0.01]].forEach(function (arr) {
+      var check = document.getElementById(arr[0]);
+      var row = document.getElementById(arr[1]);
+      if (check) check.checked = arr[2];
+      if (row) row.style.display = arr[2] ? "block" : "none";
+    });
+    var geoOptTab2 = document.getElementById("geothermalOptimize");
+    if (geoOptTab2) geoOptTab2.checked = !!inputs.geothermalOptimize;
+    var checkDistrictEl = document.getElementById("checkDistrictHeating");
+    if (checkDistrictEl) checkDistrictEl.checked = !!inputs.checkDistrictHeating;
+    refreshAll();
+    syncHomeFromInputs(true);
+    var status = document.getElementById("resApplyStatus");
+    if (status) {
+      status.hidden = false;
+      status.innerHTML = "<span>상세 분석에 반영했습니다. 저장하려면 저장·불러오기 메뉴를 이용하세요.</span> <button type=\"button\" class=\"btn btn-small\" id=\"resGotoDetailBtn\">투자비산출 보기</button>";
+      var go = document.getElementById("resGotoDetailBtn");
+      if (go) go.addEventListener("click", function () { showTab(1); });
+    }
+  }
+
+  /** 슬롯/프리셋을 불러온 뒤 홈 화면 동기화 (이전 추천 결과는 조건이 달라지므로 지움) */
+  function onSlotDataLoaded() {
+    syncHomeFromInputs(true);
+    homeRec = null;
+    homePreview = null;
+    var resultEl = document.getElementById("optimizerResult");
+    if (resultEl) resultEl.innerHTML = "";
+    showHomeError("");
   }
 
   function updateNpvIrrReport() {
