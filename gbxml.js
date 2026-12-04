@@ -102,9 +102,7 @@
     return levels;
   }
 
-  /** 건축면적: 지상부 바닥·지붕을 수평면에 투영해 겹침 없이 합친 면적 (격자 채우기 근사) */
-  function footprintArea(polys2d) {
-    if (!polys2d.length) return { area: 0, cell: 0 };
+  function bounds2d(polys2d) {
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     polys2d.forEach(function (p) {
       p.forEach(function (q) {
@@ -112,9 +110,13 @@
         if (q[1] < minY) minY = q[1]; if (q[1] > maxY) maxY = q[1];
       });
     });
-    var span = Math.max(maxX - minX, maxY - minY);
-    var cell = Math.max(0.05, span / 1000);
-    var nx = Math.ceil((maxX - minX) / cell) + 1, ny = Math.ceil((maxY - minY) / cell) + 1;
+    return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+  }
+
+  /** 다각형들을 격자에 칠한다(겹침은 한 번만). 셀 중심이 다각형 안에 있으면 칠함 */
+  function rasterize(polys2d, bb, cell) {
+    var minX = bb.minX, minY = bb.minY;
+    var nx = Math.ceil((bb.maxX - minX) / cell) + 1, ny = Math.ceil((bb.maxY - minY) / cell) + 1;
     var grid = new Uint8Array(nx * ny);
     var count = 0;
     polys2d.forEach(function (p) {
@@ -138,7 +140,38 @@
         }
       }
     });
-    return { area: count * cell * cell, cell: cell };
+    return { grid: grid, nx: nx, ny: ny, count: count };
+  }
+
+  /** 건축면적: 지상부 바닥·지붕을 수평면에 투영해 겹침 없이 합친 면적 (격자 채우기 근사) */
+  function footprintArea(polys2d) {
+    if (!polys2d.length) return { area: 0, cell: 0 };
+    var bb = bounds2d(polys2d);
+    var span = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY);
+    var cell = Math.max(0.05, span / 1000);
+    var r = rasterize(polys2d, bb, cell);
+    return { area: r.count * cell * cell, cell: cell };
+  }
+
+  /** 배치도용 건물 윤곽: 굵은 격자로 칠한 뒤 행마다 [x0, x1] 구간 목록으로 돌려준다 */
+  function footprintPlan(polys2d) {
+    if (!polys2d.length) return null;
+    var bb = bounds2d(polys2d);
+    var span = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY);
+    var cell = Math.max(0.1, span / 160);
+    var r = rasterize(polys2d, bb, cell);
+    var rows = [];
+    for (var j = 0; j < r.ny; j++) {
+      var runs = [];
+      var start = -1;
+      for (var i = 0; i <= r.nx; i++) {
+        var on = i < r.nx && r.grid[j * r.nx + i];
+        if (on && start < 0) start = i;
+        if (!on && start >= 0) { runs.push([bb.minX + start * cell, bb.minX + i * cell]); start = -1; }
+      }
+      rows.push(runs);
+    }
+    return { minX: bb.minX, minY: bb.minY, maxX: bb.minX + r.nx * cell, maxY: bb.minY + r.ny * cell, cell: cell, nx: r.nx, ny: r.ny, grid: r.grid, rows: rows, area: r.count * cell * cell };
   }
 
   function parse(text) {
@@ -320,6 +353,7 @@
       floorSurfaceArea: floorAbove + floorBelow,
       footprintArea: fp.area,
       footprintCell: fp.cell,
+      footprintPlan: footprintPlan(fpPolys),
       rooftopArea: roofTop,
       rooftopProjected: roofProjected,
       roofAll: roofAll,
