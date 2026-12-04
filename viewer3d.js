@@ -35,6 +35,7 @@
     var visible = true;
     var reduceMotion = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var drag = null;
+    var zoom = 1;
 
     function resize() {
       var dpr = Math.min(global.devicePixelRatio || 1, 2);
@@ -51,7 +52,7 @@
       polys = [];
       if (!m || !m.polygons || !m.polygons.length) { draw(); return; }
       var minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-      m.polygons.forEach(function (p) {
+      m.polygons.concat(m.ground ? [{ pts: m.ground }] : []).forEach(function (p) {
         p.pts.forEach(function (q) {
           if (q[0] < minX) minX = q[0]; if (q[0] > maxX) maxX = q[0];
           if (q[1] < minY) minY = q[1]; if (q[1] > maxY) maxY = q[1];
@@ -63,18 +64,33 @@
       groundZ = isFinite(m.groundZ) ? m.groundZ : minZ;
       var withOpenings = m.polygons.length <= MAX_POLYS_WITH_OPENINGS;
       m.polygons.forEach(function (p) {
-        var st = p.type === "Roof" ? (p.rooftop ? STYLE.Roof : STYLE.RoofOther) : (STYLE[p.type] || STYLE.Other);
-        polys.push({ pts: p.pts, style: st, openings: withOpenings ? p.openings : [], normal: unitNormal(p.pts) });
+        /* color가 있으면 종류별 색 대신 그 색으로(일사량·설치 위치 표시용) */
+        var st = p.color ? { fill: p.color, alpha: p.alpha == null ? 1 : p.alpha } :
+          (p.type === "Roof" ? (p.rooftop ? STYLE.Roof : STYLE.RoofOther) : (STYLE[p.type] || STYLE.Other));
+        polys.push({
+          pts: p.pts, style: st, openings: withOpenings && p.openings ? p.openings : [], normal: unitNormal(p.pts),
+          stroke: p.stroke === undefined ? "rgba(16, 33, 46, 0.35)" : p.stroke,
+          layer: p.layer || 0, flat: !!p.flat
+        });
       });
-      /* 지면: 건물 외곽보다 조금 넓은 사각형 */
-      var pad = Math.max(maxX - minX, maxY - minY) * 0.15 + 2;
-      ground = [[minX - pad, minY - pad, groundZ], [maxX + pad, minY - pad, groundZ], [maxX + pad, maxY + pad, groundZ], [minX - pad, maxY + pad, groundZ]];
-      yaw = -0.6;
-      pitch = 0.5;
-      autoRotate = !reduceMotion;
+      /* 지면: 주어지면 그대로(대지 경계), 아니면 건물 외곽보다 조금 넓은 사각형 */
+      if (m.ground) {
+        ground = m.ground;
+      } else {
+        var pad = Math.max(maxX - minX, maxY - minY) * 0.15 + 2;
+        ground = [[minX - pad, minY - pad, groundZ], [maxX + pad, minY - pad, groundZ], [maxX + pad, maxY + pad, groundZ], [minX - pad, maxY + pad, groundZ]];
+      }
+      groundFill = m.groundColor || "rgba(205, 214, 196, 0.55)";
+      groundStroke = m.groundStroke || null;
+      yaw = isFinite(m.yaw) ? m.yaw : -0.6;
+      pitch = isFinite(m.pitch) ? m.pitch : 0.5;
+      zoom = isFinite(m.zoom) ? m.zoom : 1;
+      autoRotate = !reduceMotion && m.autoRotate !== false;
       schedule();
     }
     var ground = null;
+    var groundFill = "rgba(205, 214, 196, 0.55)";
+    var groundStroke = null;
 
     function unitNormal(pts) {
       var nx = 0, ny = 0, nz = 0;
@@ -97,7 +113,7 @@
 
       var cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
       var dist = radius * 3.2;
-      var focal = Math.min(W, H) * 1.25;
+      var focal = Math.min(W, H) * 1.25 * zoom;
       /* 월드(z 위) → 카메라: yaw로 z축 회전, pitch로 내려다봄 */
       function project(q) {
         var x = q[0] - center[0], y = q[1] - center[1], z = q[2] - center[2];
@@ -129,26 +145,36 @@
       if (ground) {
         var g2 = poly2d(ground);
         fillPath(g2);
-        ctx.fillStyle = "rgba(205, 214, 196, 0.55)";
+        ctx.fillStyle = groundFill;
         ctx.fill();
+        if (groundStroke) {
+          ctx.setLineDash([5 * dpr, 4 * dpr]);
+          ctx.lineWidth = 1.2 * dpr;
+          ctx.strokeStyle = groundStroke;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       }
 
+      /* layer가 음수인 면(지면 높이의 데크·천공 표시)은 먼저 그리고, 나머지는 먼 것부터 */
       var list = polys.map(function (p) { var p2 = poly2d(p.pts); return { p: p, p2: p2, depth: p2.depth }; });
-      list.sort(function (a, b) { return b.depth - a.depth; });
+      list.sort(function (a, b) { return (a.p.layer - b.p.layer) || (b.depth - a.depth); });
       ctx.lineJoin = "round";
       ctx.lineWidth = Math.max(0.6, 0.8 * dpr);
       for (var i = 0; i < list.length; i++) {
         var it = list[i];
         var n = it.p.normal;
         var lit = Math.abs(n[0] * light[0] + n[1] * light[1] + n[2] * light[2]);
-        var shade = 0.62 + 0.38 * Math.min(1, lit);
+        var shade = it.p.flat ? 1 : 0.62 + 0.38 * Math.min(1, lit);
         var c = it.p.style.fill;
         ctx.globalAlpha = it.p.style.alpha;
         fillPath(it.p2);
         ctx.fillStyle = "rgb(" + Math.round(c[0] * shade) + "," + Math.round(c[1] * shade) + "," + Math.round(c[2] * shade) + ")";
         ctx.fill();
-        ctx.strokeStyle = "rgba(16, 33, 46, 0.35)";
-        ctx.stroke();
+        if (it.p.stroke) {
+          ctx.strokeStyle = it.p.stroke;
+          ctx.stroke();
+        }
         var ops = it.p.openings;
         for (var j = 0; j < ops.length; j++) {
           var o2 = poly2d(ops[j]);

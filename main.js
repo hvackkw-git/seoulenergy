@@ -830,6 +830,25 @@
             </div>
           </div>
 
+          <div class="sheet" id="demoSheet" hidden>
+            <div class="sheet-backdrop" data-sheet-close></div>
+            <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="demoSheetTitle">
+              <div class="sheet-head">
+                <h2 class="panel-title" id="demoSheetTitle">데모 모델</h2>
+                <button type="button" class="sheet-close" data-sheet-close>닫기</button>
+              </div>
+              <button type="button" class="mode-option demo-option" data-demo="single">
+                <span class="mode-option-title">1개 동 · 20층</span>
+                <span class="mode-option-desc">33평형 판상형, 층당 4세대, 옥탑(계단실·기계실) 2개, 지하주차장</span>
+              </button>
+              <button type="button" class="mode-option demo-option" data-demo="complex">
+                <span class="mode-option-title">2개 동 단지 · 20층 + 15층</span>
+                <span class="mode-option-desc">남쪽 20층 동이 북쪽 15층 동에 드리우는 그림자까지 분석합니다.</span>
+              </button>
+              <p class="field-hint">가상의 데모 건물입니다. 실제 건물은 ‘gbXML 열기’로 불러오세요.</p>
+            </div>
+          </div>
+
           <div class="sheet" id="modelInfoSheet" hidden>
             <div class="sheet-backdrop" data-sheet-close></div>
             <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="modelInfoTitle">
@@ -1746,8 +1765,10 @@
    * 모델은 저장 슬롯에 들어가지 않는다(저장 형식 유지). */
   var modelViewer = null;
   var homeModel = null;
-  var DEMO_MODEL_URL = "samples/demo-apartment-33py-20f.xml";
-  var DEMO_MODEL_LABEL = "데모: 33평형 공동주택 20층(가상)";
+  var DEMO_MODELS = {
+    single: { url: "samples/demo-apartment-33py-20f.xml", label: "데모: 33평형 공동주택 1개 동 20층(가상)" },
+    complex: { url: "samples/demo-complex-2dong.xml", label: "데모: 33평형 단지 2개 동 20층·15층(가상)" }
+  };
 
   function bindModelPanel() {
     var canvas = document.getElementById("modelCanvas");
@@ -1768,7 +1789,13 @@
       });
     }
     var demoBtn = document.getElementById("modelSampleBtn");
-    if (demoBtn) demoBtn.addEventListener("click", loadDemoModel);
+    if (demoBtn) demoBtn.addEventListener("click", function () { openSheet("demoSheet", demoBtn); });
+    app.querySelectorAll(".demo-option").forEach(function (b) {
+      b.addEventListener("click", function () {
+        closeSheet();
+        loadDemoModel(b.getAttribute("data-demo"));
+      });
+    });
     var analyzeBtn = document.getElementById("modelAnalyzeBtn");
     if (analyzeBtn) analyzeBtn.addEventListener("click", analyzeModel);
     var summaryBtn = document.getElementById("modelSummaryBtn");
@@ -1776,14 +1803,15 @@
     loadDemoModel();
   }
 
-  function loadDemoModel() {
+  function loadDemoModel(which) {
     if (typeof fetch === "undefined") return;
-    fetch(DEMO_MODEL_URL)
+    var demo = DEMO_MODELS[which] || DEMO_MODELS.single;
+    fetch(demo.url)
       .then(function (res) {
         if (!res.ok) throw new Error("데모 모델을 불러오지 못했습니다.");
         return res.arrayBuffer();
       })
-      .then(function (buf) { loadModelText(window.SEGbxml.decode(buf), DEMO_MODEL_LABEL, true); })
+      .then(function (buf) { loadModelText(window.SEGbxml.decode(buf), demo.label, true); })
       .catch(function () { showModelError("데모 모델을 불러오지 못했습니다. 웹 서버로 열었는지 확인해 주세요."); });
   }
 
@@ -1804,7 +1832,8 @@
       return;
     }
     showModelError("");
-    homeModel = { model: model, label: label, isDemo: isDemo, analyzed: false };
+    if (homeModel && homeModel.solar && homeModel.solar.job) homeModel.solar.job.cancel();
+    homeModel = { model: model, label: label, isDemo: isDemo, analyzed: false, solar: null };
     homeRatio.below = 0;
     homeRatio.footprint = NaN;
     recalcRatios();
@@ -1860,6 +1889,7 @@
     if (!homeModel) return;
     var m = homeModel.model;
     homeModel.analyzed = true;
+    if (!homeModel.solar) startSolarAnalysis();
     var areaEl = document.getElementById("optimizerAreaM2");
     var roofEl = document.getElementById("optimizerRoofAreaM2");
     if (areaEl && Number.isFinite(m.gfa.total) && m.gfa.total > 0) areaEl.value = String(Math.round(m.gfa.total * 100) / 100);
@@ -1879,7 +1909,7 @@
     var summaryBtn = document.getElementById("modelSummaryBtn");
     if (summaryBtn) {
       summaryBtn.hidden = false;
-      summaryBtn.innerHTML = nowrap("연면적 " + fmtNum(m.gfa.total, 0) + "㎡") + " · " + nowrap("건축 " + fmtNum(m.footprintArea, 0) + "㎡") + " · " + nowrap(m.floorsAbove + "층") + " <span class=\"model-summary-more\" aria-hidden=\"true\">ⓘ</span>";
+      summaryBtn.innerHTML = (m.buildingCount > 1 ? nowrap(m.buildingCount + "개 동") + " · " : "") + nowrap("연면적 " + fmtNum(m.gfa.total, 0) + "㎡") + " · " + nowrap("건축 " + fmtNum(m.footprintArea, 0) + "㎡") + " · " + nowrap(m.floorsAbove + "층") + " <span class=\"model-summary-more\" aria-hidden=\"true\">ⓘ</span>";
       summaryBtn.setAttribute("aria-label", "형상 분석 결과 자세히 보기");
     }
   }
@@ -2793,6 +2823,7 @@
       homeRec = null;
       homePreview = null;
       if (resultEl) resultEl.innerHTML = "";
+      if (planViewer) { planViewer.destroy(); planViewer = null; }
       showHomeStep("input");
       showHomeError(rec.error, rec.field);
       return;
@@ -2846,8 +2877,11 @@
 
     html += "<div class=\"plan\">";
     html += "<div class=\"equip-head\"><h3 class=\"equip-title\">설치 위치</h3><span class=\"plan-scale\" id=\"planScale\"></span></div>";
-    html += "<div class=\"plan-figure\" id=\"planFigure\"></div>";
-    html += "<div class=\"plan-legend\" aria-hidden=\"true\"><span><i class=\"sw sw-bh\"></i>지열 천공</span><span><i class=\"sw sw-bh-free\"></i>남는 자리</span><span><i class=\"sw sw-pv\"></i>옥상 태양광</span><span><i class=\"sw sw-bldg\"></i>건물</span></div>";
+    html += "<div class=\"plan-views\" role=\"group\" aria-label=\"3D 표시\"><button type=\"button\" class=\"view-btn\" data-view=\"heat\" aria-pressed=\"false\">일사량</button><button type=\"button\" class=\"view-btn\" data-view=\"install\" aria-pressed=\"false\">설치 위치</button></div>";
+    html += "<div class=\"plan-figure model-view\" id=\"planFigure\"><canvas id=\"planCanvas\" tabindex=\"0\" role=\"img\" aria-label=\"대지·건물·설치 위치 3D. 좌우로 끌어 돌려 볼 수 있습니다.\"></canvas><p class=\"model-empty\" id=\"planEmpty\" hidden>대지면적을 넣거나 건물 형상을 자동 분석하면 3D 배치가 나타납니다.</p><p class=\"plan-progress\" id=\"planProgress\" hidden></p></div>";
+    html += "<div class=\"plan-legend\" id=\"planLegend\" aria-hidden=\"true\"></div>";
+    html += "<dl class=\"metric-list solar-stats\" id=\"solarStats\"></dl>";
+    html += "<p class=\"equip-limit\" id=\"solarNote\"></p>";
     html += "<p class=\"equip-limit\" id=\"planNote\"></p>";
     html += "</div>";
 
@@ -2890,10 +2924,18 @@
     html += "<div class=\"apply-status\" id=\"resApplyStatus\" role=\"status\" hidden></div>";
     html += "<p class=\"disclaimer\">현재 가정(설비 단가, 1차에너지 환산, 설치 면적 환산 등)에 따른 개략 추천안입니다. 시공 가능성이나 인증 등급을 보장하지 않습니다.</p>";
     html += "</section>";
+    if (planViewer) { planViewer.destroy(); planViewer = null; }
+    planSceneKey = "";
     resultEl.innerHTML = html;
 
     configureCapSlider("resGeo", r.maxGeo > 0 ? Math.max(r.maxGeo, r.rec.geo) : Math.max(r.rec.geo, r.required / SLIDER_GEO_KWH_PER_KW));
     configureCapSlider("resPv", r.maxPv > 0 ? Math.max(r.maxPv, r.rec.pv) : Math.max(r.rec.pv, r.required / SLIDER_PV_KWH_PER_KWP));
+    app.querySelectorAll(".view-btn").forEach(function (b) {
+      b.addEventListener("click", function () {
+        homeView = b.getAttribute("data-view") === "install" ? "install" : "heat";
+        updateInstallPlan();
+      });
+    });
     app.querySelectorAll(".spacing-btn").forEach(function (b) {
       b.addEventListener("click", function () {
         var sp = parseFloat(b.getAttribute("data-spacing"));
@@ -2921,6 +2963,7 @@
     if (applyBtn) applyBtn.addEventListener("click", applyHomePreviewToDetail);
     syncCapControls();
     updateHomePreview();
+    updateSolarProgress();
   }
 
   function configureCapSlider(prefix, maxVal) {
@@ -3211,7 +3254,7 @@
         var i = Math.floor((x - ox - plan.minX) / plan.cell), j = Math.floor((y - oy - plan.minY) / plan.cell);
         return i >= 0 && j >= 0 && i < plan.nx && j < plan.ny && plan.grid[j * plan.nx + i] === 1;
       };
-      return { rects: rects, inside: inside, area: fp, fromModel: true, oversize: w > L || h > L };
+      return { rects: rects, inside: inside, area: fp, fromModel: true, oversize: w > L || h > L, ox: ox, oy: oy };
     }
     var rw = Math.min(L * 0.92, Math.sqrt(fp * 2.5));
     var rh = fp / rw;
@@ -3262,110 +3305,266 @@
       b.classList.toggle("is-active", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
+    app.querySelectorAll(".view-btn").forEach(function (b) {
+      var on = b.getAttribute("data-view") === homeView;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
     var need = p.geo > 1e-9 ? Math.ceil(p.geo / boreholeKw() - 1e-9) : 0;
     var rows = [];
     function row(label, value) { rows.push("<div class=\"metric-row\"><dt>" + label + "</dt><dd>" + value + "</dd></div>"); }
     row("필요 천공", nowrap(fmtNum(need, 0) + "공") + " <span class=\"metric-muted\">" + nowrap("(1공 " + BOREHOLE_USRT + " USRT ≈ " + fmtNum(boreholeKw(), 1) + " kW)") + "</span>");
 
-    if (!(site > 0)) {
-      fig.innerHTML = "<p class=\"plan-empty\">대지면적을 넣으면 천공 배치도를 그립니다.</p>";
-      setText("planScale", "");
-      row("배치 가능", "<span class=\"metric-muted\">대지면적 필요</span>");
-      setHtml("resBore", rows.join(""));
-      setText("resBoreNote", "");
-      setText("planNote", "");
-      return;
-    }
-    var L = Math.sqrt(site);
-    var shape = planBuildingShape(L);
-    var pts = planBoreholes(L, s, shape);
-    var free = Math.max(0, site - (shape ? shape.area : 0));
+    var L = site > 0 ? Math.sqrt(site) : NaN;
+    var shape = site > 0 ? planBuildingShape(L) : null;
+    var pts = site > 0 ? planBoreholes(L, s, shape) : [];
     var used = Math.min(need, pts.length);
-    row("천공 가능 부지", nowrap(fmtNum(free, 0) + "㎡") + " <span class=\"metric-muted\">" + nowrap(shape ? "(대지 − 건축면적)" : "(대지 전체)") + "</span>");
-    row("배치 가능", nowrap(fmtNum(pts.length, 0) + "공") + " · " + nowrap("최대 " + fmtNum(pts.length * boreholeKw(), 0) + " kW"));
+    if (site > 0) {
+      var free = Math.max(0, site - (shape ? shape.area : 0));
+      row("천공 가능 부지", nowrap(fmtNum(free, 0) + "㎡") + " <span class=\"metric-muted\">" + nowrap(shape ? "(대지 − 건축면적)" : "(대지 전체)") + "</span>");
+      row("배치 가능", nowrap(fmtNum(pts.length, 0) + "공") + " · " + nowrap("최대 " + fmtNum(pts.length * boreholeKw(), 0) + " kW"));
+    } else {
+      row("배치 가능", "<span class=\"metric-muted\">대지면적 필요</span>");
+    }
     setHtml("resBore", rows.join(""));
-
     var note = "";
-    var warn = need > pts.length;
-    if (warn) note = "⚠ " + s + "m 간격이면 " + fmtNum(need - pts.length, 0) + "공이 모자랍니다. 간격을 줄이거나 대지면적·건축면적을 확인해 주세요.";
+    var warn = site > 0 && need > pts.length;
+    if (!(site > 0)) note = "대지면적을 넣으면 천공 배치를 계산합니다.";
+    else if (warn) note = "⚠ " + s + "m 간격이면 " + fmtNum(need - pts.length, 0) + "공이 모자랍니다. 간격을 줄이거나 대지면적·건축면적을 확인해 주세요.";
     else if (need > 0) note = s + "m 간격으로 " + fmtNum(pts.length, 0) + "자리 중 " + fmtNum(used, 0) + "공을 씁니다.";
     else note = "지열을 넣지 않았습니다.";
-    if (!shape) note += " 건축면적을 몰라 대지 전체에 배치했습니다(형상 자동 분석 필요).";
+    if (site > 0 && !shape) note += " 건축면적을 몰라 대지 전체에 배치했습니다(형상 자동 분석 필요).";
     var noteEl = document.getElementById("resBoreNote");
     if (noteEl) {
       noteEl.textContent = note;
       noteEl.classList.toggle("is-warn", warn);
     }
 
-    /* 옥상 태양광 채우기 비율 */
-    var pvArea = p.pv / PV_KWP_PER_M2;
-    var roof = r.cond.roof;
-    var pvFrac = pvArea > 0 ? Math.min(1, roof > 0 ? pvArea / roof : 1) : 0;
-    var facade = [];
-    if (p.bapv > 0.01) facade.push("BAPV " + fmtNum(p.bapv, 1) + " kWp");
-    if (p.bipv > 0.01) facade.push("BIPV " + fmtNum(p.bipv, 1) + " kWp");
-    var planNote = "대지를 " + fmtNum(L, 1) + "m 정사각형으로 보고 건물을 가운데 둔 개략도입니다. 천공은 건물에서 " + BOREHOLE_CLEARANCE_M + "m 띄웠고, 깊이·지반 조건은 반영하지 않았습니다.";
-    if (pvArea > 0) planNote += " 옥상 태양광 " + fmtNum(pvArea, 0) + "㎡" + (roof > 0 ? "(옥상의 " + fmtNum(pvArea / roof * 100, 0) + "%)" : "") + "를 남쪽부터 칠했습니다.";
-    if (facade.length) planNote += " 외피 태양광(" + facade.join(", ") + ")은 벽면·창호에 붙여 배치도에는 없습니다.";
-    if (shape && shape.oversize) planNote += " 건물 외곽이 정사각형 가정 대지보다 커서 잘려 보입니다.";
-    setText("planNote", planNote);
-    setText("planScale", fmtNum(L, 0) + "m × " + fmtNum(L, 0) + "m");
+    /* 일사 분석 결과로 태양광·BAPV·BIPV 위치 고르기 */
+    var solar = homeModel && homeModel.analyzed && homeModel.solar ? homeModel.solar : null;
+    var sel = solar && solar.result ? selectSolarCells(solar.result.cells, p.pv / PV_KWP_PER_M2, p.bapv / PV_KWP_PER_M2, p.bipv / PV_KWP_PER_M2) : null;
+    renderSolarStats(solar, sel, p);
+    renderPlanLegend(solar);
 
-    fig.innerHTML = planSvg(L, s, shape, pts, used, pvFrac);
+    var scene = buildPlanScene(L, shape, pts, used, solar && solar.result ? solar.result : null, sel);
+    if (!planViewer) {
+      var canvas = document.getElementById("planCanvas");
+      if (canvas && window.SEViewer3D) planViewer = window.SEViewer3D.create(canvas);
+    }
+    var sceneKey = [site, s, used, homeView, solar && solar.result ? 1 : 0, sel ? sel.key : ""].join("|");
+    if (planViewer && sceneKey !== planSceneKey) {
+      planSceneKey = sceneKey;
+      planViewer.setModel(scene);
+    }
+    var empty = document.getElementById("planEmpty");
+    if (empty) empty.hidden = !!(scene && scene.polygons.length);
+
+    var planNote = "";
+    if (site > 0) planNote += "대지를 " + fmtNum(L, 1) + "m 정사각형으로 보고 건물을 가운데 둔 개략도입니다. 천공은 건물에서 " + BOREHOLE_CLEARANCE_M + "m 띄웠고, 깊이·지반 조건은 반영하지 않았습니다.";
+    if (shape && shape.oversize) planNote += " 건물 외곽이 정사각형 가정 대지보다 큽니다.";
+    if (sel) planNote += " 태양광·BAPV·BIPV는 연간 일사량이 많은 셀부터 골랐습니다(모듈 1㎡당 100W 환산).";
+    setText("planNote", planNote);
+    setText("planScale", site > 0 ? fmtNum(L, 0) + "m × " + fmtNum(L, 0) + "m" : "");
   }
 
-  function planSvg(L, s, shape, pts, used, pvFrac) {
-    var pad = L * 0.05;
-    function n(v) { return (Math.round(v * 100) / 100).toString(); }
-    function Y(y) { return L - y; }
-    var out = [];
-    out.push("<svg viewBox=\"" + n(-pad) + " " + n(-pad) + " " + n(L + 2 * pad) + " " + n(L + 2 * pad) + "\" role=\"img\" aria-label=\"개략 배치도: 천공 " + used + "공, 배치 가능 " + pts.length + "자리\">");
-    out.push("<defs><pattern id=\"pvPat\" patternUnits=\"userSpaceOnUse\" width=\"" + n(Math.max(0.8, L / 120)) + "\" height=\"" + n(Math.max(0.8, L / 120)) + "\"><rect width=\"100%\" height=\"100%\" fill=\"#3f7388\"/><rect width=\"100%\" height=\"30%\" fill=\"#2c5566\"/></pattern></defs>");
-    out.push("<rect x=\"0\" y=\"0\" width=\"" + n(L) + "\" height=\"" + n(L) + "\" class=\"plan-site\"/>");
-    if (shape) {
-      out.push("<g class=\"plan-bldg\">");
-      shape.rects.forEach(function (r) {
-        out.push("<rect x=\"" + n(r.x0) + "\" y=\"" + n(Y(r.y1)) + "\" width=\"" + n(r.x1 - r.x0) + "\" height=\"" + n(r.y1 - r.y0) + "\"/>");
-      });
-      out.push("</g>");
-      if (pvFrac > 0) {
-        /* 남쪽(아래)부터 면적 비율만큼 */
-        var total = 0;
-        shape.rects.forEach(function (r) { total += (r.x1 - r.x0) * (r.y1 - r.y0); });
-        var goal = total * pvFrac;
-        var sorted = shape.rects.slice().sort(function (a, b) { return a.y0 - b.y0; });
-        var ys = [];
-        sorted.forEach(function (r) { ys.push(r.y0, r.y1); });
-        ys = ys.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; });
-        var acc = 0;
-        var cut = ys.length ? ys[ys.length - 1] : 0;
-        for (var k = 0; k + 1 < ys.length; k++) {
-          var band = 0;
-          var y0 = ys[k], y1 = ys[k + 1];
-          sorted.forEach(function (r) { if (r.y0 <= y0 && r.y1 >= y1) band += (r.x1 - r.x0) * (y1 - y0); });
-          if (acc + band >= goal) { cut = band > 0 ? y0 + (y1 - y0) * (goal - acc) / band : y1; break; }
-          acc += band;
+  /* ───────── 일사·음영 분석 연결 ───────── */
+  var SOLAR_SUIT_RATIO = 0.6;      /* 설치 적합: 무음영 수평면 연간 일사량의 60% 이상 */
+  var HEAT_MIN_RATIO = 0.25;       /* 색 범위: 25%(보라) ~ 100%(빨강) */
+  var planViewer = null;
+  var planSceneKey = "";
+  var homeView = "heat";
+
+  function startSolarAnalysis() {
+    if (!homeModel || !window.SESolar) return;
+    if (homeModel.solar && homeModel.solar.job) homeModel.solar.job.cancel();
+    var target = homeModel;
+    target.solar = { progress: 0, result: null, job: null };
+    target.solar.job = window.SESolar.analyze(target.model, {
+      onProgress: function (f) {
+        target.solar.progress = f;
+        if (homeModel === target) updateSolarProgress();
+      },
+      onDone: function (res) {
+        target.solar.result = res;
+        target.solar.job = null;
+        if (homeModel === target) {
+          updateSolarProgress();
+          planSceneKey = "";
+          updateInstallPlan();
         }
-        out.push("<g fill=\"url(#pvPat)\">");
-        sorted.forEach(function (r) {
-          if (r.y0 >= cut) return;
-          var top = Math.min(r.y1, cut);
-          var inset = Math.min(0.6, (r.x1 - r.x0) * 0.05);
-          out.push("<rect x=\"" + n(r.x0 + inset) + "\" y=\"" + n(Y(top)) + "\" width=\"" + n(Math.max(0, r.x1 - r.x0 - 2 * inset)) + "\" height=\"" + n(top - r.y0) + "\"/>");
+      }
+    });
+  }
+
+  function updateSolarProgress() {
+    var el = document.getElementById("planProgress");
+    if (!el) return;
+    var solar = homeModel && homeModel.analyzed ? homeModel.solar : null;
+    if (solar && !solar.result) {
+      el.hidden = false;
+      el.textContent = "일사·음영 분석 중… " + Math.round(solar.progress * 100) + "%";
+    } else {
+      el.hidden = true;
+    }
+  }
+
+  function cellArea(c, kind) {
+    if (kind === "roof") return c.kind === "roof" ? c.area : 0;
+    if (c.kind !== "wall") return 0;
+    return kind === "window" ? c.area * c.windowFrac : c.area * (1 - c.windowFrac);
+  }
+
+  /** 일사량이 많은 셀부터 필요한 면적만큼 고른다 */
+  function selectSolarCells(cells, pvArea, bapvArea, bipvArea) {
+    function pick(kind, need) {
+      var out = { set: {}, area: 0, energy: 0, count: 0 };
+      if (!(need > 0)) return out;
+      var list = [];
+      cells.forEach(function (c, i) { var a = cellArea(c, kind); if (a > 1e-6) list.push([i, a]); });
+      list.sort(function (x, y) { return cells[y[0]].annual - cells[x[0]].annual; });
+      for (var k = 0; k < list.length && out.area < need - 1e-6; k++) {
+        var take = Math.min(list[k][1], need - out.area);
+        out.set[list[k][0]] = true;
+        out.area += take;
+        out.energy += take * cells[list[k][0]].annual;
+        out.count++;
+      }
+      out.short = Math.max(0, need - out.area);
+      return out;
+    }
+    var pv = pick("roof", pvArea);
+    var bapv = pick("wall", bapvArea);
+    var bipv = pick("window", bipvArea);
+    return { pv: pv, bapv: bapv, bipv: bipv, key: [pv.count, bapv.count, bipv.count, Math.round(pv.area), Math.round(bapv.area), Math.round(bipv.area)].join(",") };
+  }
+
+  function solarSums(cells, kind) {
+    var area = 0, energy = 0, suit = 0;
+    cells.forEach(function (c) {
+      var a = cellArea(c, kind);
+      if (!a) return;
+      area += a;
+      energy += a * c.annual;
+      if (c.ratio >= SOLAR_SUIT_RATIO) suit += a;
+    });
+    return { area: area, mean: area > 0 ? energy / area : NaN, suit: suit };
+  }
+
+  function renderSolarStats(solar, sel, p) {
+    var el = document.getElementById("solarStats");
+    if (!el) return;
+    if (!solar) {
+      el.innerHTML = "<div class=\"metric-row\"><dt>일사·음영 분석</dt><dd><span class=\"metric-muted\">건물 형상 자동 분석 후</span></dd></div>";
+      return;
+    }
+    if (!solar.result) {
+      el.innerHTML = "<div class=\"metric-row\"><dt>일사·음영 분석</dt><dd><span class=\"metric-muted\">계산 중</span></dd></div>";
+      return;
+    }
+    var res = solar.result;
+    var ref = res.reference;
+    function kwh(v) { return Number.isFinite(v) ? nowrap(fmtNum(v, 0) + " kWh/㎡·yr") + " <span class=\"metric-muted\">" + nowrap("(" + fmtNum(v / ref * 100, 0) + "%)") + "</span>" : "—"; }
+    function selRow(label, x) {
+      if (!x || !(x.area > 0)) return null;
+      var txt = nowrap(fmtNum(x.area, 0) + "㎡") + " · 평균 " + kwh(x.energy / x.area);
+      if (x.short > 0.5) txt += " <span class=\"metric-warn\">" + nowrap("(" + fmtNum(x.short, 0) + "㎡ 부족)") + "</span>";
+      return [label, txt];
+    }
+    var roof = solarSums(res.cells, "roof");
+    var wall = solarSums(res.cells, "wall");
+    var win = solarSums(res.cells, "window");
+    var rows = [];
+    rows.push(["옥상 평균 일사", kwh(roof.mean)]);
+    var r1 = selRow("옥상 태양광 위치", sel && sel.pv);
+    if (r1) rows.push(r1);
+    rows.push(["옥상 설치 적합 면적", nowrap(fmtNum(roof.suit, 0) + "㎡") + " / " + nowrap(fmtNum(roof.area, 0) + "㎡")]);
+    rows.push(["외벽 적합 면적(BAPV)", nowrap(fmtNum(wall.suit, 0) + "㎡") + " / " + nowrap(fmtNum(wall.area, 0) + "㎡")]);
+    rows.push(["창 적합 면적(BIPV)", nowrap(fmtNum(win.suit, 0) + "㎡") + " / " + nowrap(fmtNum(win.area, 0) + "㎡")]);
+    var r2 = selRow("BAPV 위치", sel && sel.bapv);
+    if (r2) rows.push(r2);
+    var r3 = selRow("BIPV 위치", sel && sel.bipv);
+    if (r3) rows.push(r3);
+    el.innerHTML = metricRows(rows);
+    setText("solarNote", "서울(북위 37.57°) 매월 1·16일 × 24시간 = " + res.sunCount + "개 태양 위치(해가 뜬 " + res.sunUp + "개)와 하늘 " + res.skyCount + "방향으로 다른 동·옥탑까지 포함한 음영을 계산했습니다. 수평면 연간 " + fmtNum(ref, 0) + " kWh/㎡(직달·산란 반반)를 기준으로 한 개략값이고, 셀은 옥상 약 " + fmtNum(res.roofCell, 1) + "m·외벽 약 " + fmtNum(res.wallCell, 1) + "m입니다. 적합 면적은 기준의 " + Math.round(SOLAR_SUIT_RATIO * 100) + "% 이상인 곳입니다. 모델의 +y를 북쪽으로 보았고, 추천 용량·발전량(기존 계산식)에는 반영하지 않습니다.");
+  }
+
+  function renderPlanLegend(solar) {
+    var el = document.getElementById("planLegend");
+    if (!el) return;
+    var bh = "<span><i class=\"sw sw-bh\"></i>지열 천공</span><span><i class=\"sw sw-bh-free\"></i>남는 자리</span>";
+    if (homeView === "heat" && solar && solar.result) {
+      el.innerHTML = "<span class=\"heat-legend\"><span class=\"heat-lo\">적음 " + fmtNum(HEAT_MIN_RATIO * solar.result.reference, 0) + "</span><i class=\"heat-bar\"></i><span class=\"heat-hi\">" + fmtNum(solar.result.reference, 0) + "+ kWh/㎡·yr 많음</span></span>" + bh;
+    } else {
+      el.innerHTML = "<span><i class=\"sw sw-pv\"></i>옥상 태양광</span><span><i class=\"sw sw-bapv\"></i>BAPV</span><span><i class=\"sw sw-bipv\"></i>BIPV</span>" + bh;
+    }
+  }
+
+  function heatColor(ratio) {
+    var t = Math.max(0, Math.min(1, (ratio - HEAT_MIN_RATIO) / (1 - HEAT_MIN_RATIO)));
+    var h = 275 * (1 - t) / 360, sat = 0.82, l = 0.56;
+    function hue(p, q, x) { if (x < 0) x += 1; if (x > 1) x -= 1; if (x < 1 / 6) return p + (q - p) * 6 * x; if (x < 1 / 2) return q; if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6; return p; }
+    var q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat, pp = 2 * l - q;
+    return [Math.round(hue(pp, q, h + 1 / 3) * 255), Math.round(hue(pp, q, h) * 255), Math.round(hue(pp, q, h - 1 / 3) * 255)];
+  }
+
+  var COLOR_PV = [31, 59, 87];
+  var COLOR_BAPV = [42, 125, 140];
+  var COLOR_BIPV = [123, 92, 170];
+  var COLOR_IDLE_ROOF = [226, 221, 208];
+  var COLOR_IDLE_WALL = [214, 218, 221];
+
+  /** 결과 화면 3D 장면: 대지, 건물(셀 색), 천공 */
+  function buildPlanScene(L, shape, pts, used, res, sel) {
+    var m = homeModel && homeModel.analyzed ? homeModel.model : null;
+    var polys = [];
+    var groundZ = m && isFinite(m.groundZ) ? m.groundZ : 0;
+    /* 대지 좌표(0..L) → 모델 좌표 */
+    var ox = 0, oy = 0;
+    if (shape && shape.fromModel) { ox = shape.ox; oy = shape.oy; }
+    else if (m && m.footprintPlan && L > 0) {
+      ox = L / 2 - (m.footprintPlan.minX + m.footprintPlan.maxX) / 2;
+      oy = L / 2 - (m.footprintPlan.minY + m.footprintPlan.maxY) / 2;
+    }
+    if (m) {
+      var replaced = {};
+      if (res) res.cells.forEach(function (c) { replaced[c.poly] = true; });
+      m.polygons.forEach(function (pg, i) {
+        if (pg.below || replaced[i]) return;
+        var item = { pts: pg.pts, type: pg.type, rooftop: pg.rooftop, openings: res ? [] : pg.openings };
+        if (pg.type === "Roof" && !pg.rooftop) { item.layer = -2; item.color = [200, 204, 190]; item.stroke = null; }
+        polys.push(item);
+      });
+      if (res) {
+        res.cells.forEach(function (c, i) {
+          var color;
+          if (homeView === "heat") color = heatColor(c.ratio);
+          else if (sel && sel.pv.set[i]) color = COLOR_PV;
+          else if (sel && sel.bipv.set[i] && c.windowFrac >= 0.5) color = COLOR_BIPV;
+          else if (sel && sel.bapv.set[i]) color = COLOR_BAPV;
+          else if (sel && sel.bipv.set[i]) color = COLOR_BIPV;
+          else color = c.kind === "roof" ? COLOR_IDLE_ROOF : COLOR_IDLE_WALL;
+          polys.push({ pts: c.pts, color: color, stroke: "rgba(16, 33, 46, 0.16)" });
         });
-        out.push("</g>");
       }
     }
-    var rad = Math.max(0.5, s * 0.2);
-    out.push("<g class=\"plan-bh\">");
-    pts.forEach(function (q, i) {
-      out.push("<circle cx=\"" + n(q[0]) + "\" cy=\"" + n(Y(q[1])) + "\" r=\"" + n(rad) + "\"" + (i < used ? " class=\"on\"" : "") + "/>");
-    });
-    out.push("</g>");
-    var fs = pad * 0.8;
-    out.push("<text x=\"" + n(L) + "\" y=\"" + n(-pad * 0.22) + "\" class=\"plan-north\" font-size=\"" + n(fs) + "\" text-anchor=\"end\">북 ↑</text>");
-    out.push("</svg>");
-    return out.join("");
+    var ground = null;
+    if (L > 0) {
+      var z = groundZ;
+      ground = [[-ox, -oy, z], [L - ox, -oy, z], [L - ox, L - oy, z], [-ox, L - oy, z]];
+      var rad = Math.max(0.5, homeSpacing * 0.2);
+      pts.forEach(function (q, i) {
+        var cx = q[0] - ox, cy = q[1] - oy;
+        var oct = [];
+        for (var k = 0; k < 8; k++) oct.push([cx + rad * Math.cos(k * Math.PI / 4), cy + rad * Math.sin(k * Math.PI / 4), z + 0.05]);
+        polys.push(i < used
+          ? { pts: oct, color: [42, 93, 106], layer: -1, flat: true, stroke: "rgba(16, 33, 46, 0.6)" }
+          : { pts: oct, color: [255, 255, 255], alpha: 0.9, layer: -1, flat: true, stroke: "rgba(42, 93, 106, 0.7)" });
+      });
+      /* 북쪽 표시: 대지 북쪽 경계 밖 삼각형 */
+      var a = Math.max(2, L * 0.05);
+      polys.push({ pts: [[L / 2 - ox - a * 0.6, L - oy + a * 0.4, z], [L / 2 - ox + a * 0.6, L - oy + a * 0.4, z], [L / 2 - ox, L - oy + a * 1.8, z]], color: [16, 33, 46], layer: -1, flat: true, stroke: null });
+    }
+    return { polygons: polys, groundZ: groundZ, ground: ground, groundColor: "rgba(214, 224, 200, 0.9)", groundStroke: "rgba(95, 115, 80, 0.9)", yaw: -0.45, pitch: 0.55, zoom: 1.3, autoRotate: false };
   }
 
   /** 슬롯/프리셋을 불러온 뒤 홈 화면 동기화 (이전 추천 결과는 조건이 달라지므로 지움) */
@@ -3375,6 +3574,7 @@
     homePreview = null;
     var resultEl = document.getElementById("optimizerResult");
     if (resultEl) resultEl.innerHTML = "";
+    if (planViewer) { planViewer.destroy(); planViewer = null; }
     showHomeError("");
     showHomeStep("input");
   }

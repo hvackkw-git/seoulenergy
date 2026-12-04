@@ -1041,3 +1041,49 @@ body.sheet-open { overflow: hidden; }
   font-weight: 600;
 }
 .hf-stat output { font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* 설치 위치 3D (일사량·설치 위치) */
+.plan-figure.model-view { height: 300px; margin: 8px 0 0; border: 1px solid var(--line); background: linear-gradient(#eef1f2, #f7f6f1); }
+.plan-views { display: inline-flex; gap: 4px; margin-top: 8px; }
+.spacing-btn, .view-btn {
+  min-width: 46px;
+  min-height: 36px;
+  margin: 2px;
+  padding: 4px 10px;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 -2px 0 0 var(--line-strong), 0 2px 0 0 var(--line-strong), -2px 0 0 0 var(--line-strong), 2px 0 0 0 var(--line-strong);
+}
+.spacing-btn.is-active, .view-btn.is-active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 -2px 0 0 var(--navy), 0 2px 0 0 var(--navy), -2px 0 0 0 var(--navy), 2px 0 0 0 var(--navy);
+}
+.plan-progress {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 4px 8px;
+  background: rgba(16, 33, 46, 0.86);
+  color: #eef3fb;
+  font-size: 12px;
+  font-weight: 600;
+}
+.heat-legend { display: inline-flex; align-items: center; gap: 6px; flex-basis: 100%; white-space: nowrap; }
+.heat-bar {
+  display: inline-block;
+  flex: 1;
+  min-width: 60px;
+  height: 10px;
+  background: linear-gradient(to right, hsl(275, 82%, 56%), hsl(220, 82%, 56%), hsl(160, 82%, 50%), hsl(90, 82%, 50%), hsl(50, 90%, 52%), hsl(20, 85%, 55%), hsl(0, 82%, 56%));
+  box-shadow: 0 0 0 1px rgba(16, 33, 46, 0.35);
+}
+.sw-pv { background: #1f3b57; }
+.sw-bapv { background: #2a7d8c; }
+.sw-bipv { background: #7b5caa; }
+.solar-stats { margin-top: 6px; }
+.metric-warn { color: var(--warn); }

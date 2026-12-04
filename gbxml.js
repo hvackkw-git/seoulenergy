@@ -196,7 +196,13 @@
       var nm = kid(building, "Name");
       buildingName = nm ? nm.textContent.trim() : (building.getAttribute("buildingType") || "");
     }
-    var buildingArea = building ? num(kid(building, "Area")) * ka : NaN;
+    /* 여러 동: 모든 Building에 면적이 적혀 있으면 합한다. 하나라도 없으면 실 면적 합으로 넘어간다 */
+    var buildingArea = NaN;
+    if (buildings.length) {
+      var areas = buildings.map(function (bd) { return num(kid(bd, "Area")) * ka; });
+      if (areas.every(function (v) { return isFinite(v) && v > 0; })) buildingArea = areas.reduce(function (x, y) { return x + y; }, 0);
+    }
+    if (buildings.length > 1) buildingName = buildingName + " 외 " + (buildings.length - 1) + "개 동";
 
     /* 표면 */
     var surfaces = [];
@@ -268,7 +274,7 @@
 
     if (isFinite(buildingArea) && buildingArea > 0) {
       gfa.total = buildingArea;
-      gfa.source = "건물(Building)에 기재된 면적";
+      gfa.source = buildings.length > 1 ? "건물(Building) " + buildings.length + "개 동에 기재된 면적 합" : "건물(Building)에 기재된 면적";
       if (spaceSum > 0) {
         var diff = Math.abs(spaceSum - buildingArea) / buildingArea;
         if (diff > 0.05) warnings.push("실(Space) " + spacesWithArea.length + "개의 면적 합(" + Math.round(spaceSum).toLocaleString("ko-KR") + "㎡)은 기재 면적과 " + Math.round(diff * 100) + "% 다릅니다. 천장 속 공간 등이 섞였을 수 있어 기재 면적을 썼습니다.");
@@ -344,6 +350,7 @@
 
     return {
       name: buildingName,
+      buildingCount: buildings.length,
       lengthUnit: lengthUnit,
       areaUnit: areaUnit,
       groundZ: groundZ,
