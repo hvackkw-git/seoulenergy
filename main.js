@@ -717,6 +717,31 @@
         <div id="tabPanel4" class="tab-panel ${currentTab === 4 ? "is-active" : ""}">
           <p class="home-lead">부지 조건과 목표를 넣고 추천 조합을 확인하세요.</p>
           <div class="optimizer-section">
+            <section class="panel model-panel" aria-labelledby="homeModelTitle">
+              <div class="panel-title-row">
+                <h2 class="panel-title" id="homeModelTitle">건물 형상</h2>
+                <span class="model-badge" id="modelBadge" hidden></span>
+              </div>
+              <div class="model-view">
+                <canvas id="modelCanvas" tabindex="0" role="img" aria-label="건물 3D 형상. 좌우로 끌거나 화살표 키로 돌려 볼 수 있습니다."></canvas>
+                <p class="model-empty" id="modelEmpty">gbXML 파일을 열면 건물 형상과 면적이 여기에 나타납니다.</p>
+              </div>
+              <div class="model-legend" aria-hidden="true">
+                <span><i class="sw sw-roof"></i>옥상(태양광 후보)</span><span><i class="sw sw-wall"></i>외벽</span><span><i class="sw sw-win"></i>창</span><span><i class="sw sw-ug"></i>지하</span>
+              </div>
+              <div class="model-actions">
+                <button type="button" class="btn btn-small" id="modelOpenBtn">gbXML 열기</button>
+                <button type="button" class="btn btn-small" id="modelSampleBtn">샘플 모델</button>
+                <input type="file" id="modelFile" accept=".xml,.gbxml,application/xml,text/xml" hidden />
+              </div>
+              <p class="field-hint" id="modelSource">Revit·SketchUp 등에서 gbXML로 내보낸 파일을 여세요. 파일은 이 브라우저 안에서만 읽고 서버로 보내지 않습니다.</p>
+              <p class="home-error" id="modelError" role="alert" hidden></p>
+              <dl class="metric-list model-stats" id="modelStats" hidden></dl>
+              <ul class="model-warnings" id="modelWarnings" hidden></ul>
+              <button type="button" class="btn btn-primary btn-block" id="modelApplyBtn" hidden>형상 값으로 연면적·옥상면적 채우기</button>
+              <p class="apply-status" id="modelApplyStatus" role="status" hidden></p>
+            </section>
+
             <section class="panel" aria-labelledby="homeSiteTitle">
               <h2 class="panel-title" id="homeSiteTitle">부지 조건</h2>
               <div class="field">
@@ -1565,7 +1590,152 @@
     }
     var runBtn = document.getElementById("optimizerRunBtn");
     if (runBtn) runBtn.addEventListener("click", runOptimizer);
+    bindModelPanel();
     syncHomeFromInputs(true);
+  }
+
+  /* ───────── 건물 형상(gbXML) ─────────
+   * 형상에서 구한 값은 '형상 값으로 … 채우기'를 눌렀을 때만 홈 입력칸에 들어간다.
+   * 모델은 저장 슬롯에 들어가지 않는다(저장 형식 유지). */
+  var modelViewer = null;
+  var homeModel = null;
+  var SAMPLE_MODEL_URL = "samples/sample-apartment.xml";
+
+  function bindModelPanel() {
+    var canvas = document.getElementById("modelCanvas");
+    if (!canvas || !window.SEViewer3D || !window.SEGbxml) return;
+    modelViewer = window.SEViewer3D.create(canvas);
+    var fileEl = document.getElementById("modelFile");
+    var openBtn = document.getElementById("modelOpenBtn");
+    if (openBtn && fileEl) openBtn.addEventListener("click", function () { fileEl.click(); });
+    if (fileEl) {
+      fileEl.addEventListener("change", function () {
+        var f = fileEl.files && fileEl.files[0];
+        if (!f) return;
+        var reader = new FileReader();
+        reader.onload = function () { loadModelText(window.SEGbxml.decode(reader.result), f.name, false); };
+        reader.onerror = function () { showModelError("파일을 읽지 못했습니다."); };
+        reader.readAsArrayBuffer(f);
+        fileEl.value = "";
+      });
+    }
+    var sampleBtn = document.getElementById("modelSampleBtn");
+    if (sampleBtn) sampleBtn.addEventListener("click", loadSampleModel);
+    var applyBtn = document.getElementById("modelApplyBtn");
+    if (applyBtn) applyBtn.addEventListener("click", applyModelToHome);
+    var siteEl = document.getElementById("optimizerSiteAreaM2");
+    if (siteEl) siteEl.addEventListener("input", renderModelStats);
+    loadSampleModel();
+  }
+
+  function loadSampleModel() {
+    if (typeof fetch === "undefined") return;
+    fetch(SAMPLE_MODEL_URL)
+      .then(function (res) {
+        if (!res.ok) throw new Error("샘플 모델을 불러오지 못했습니다.");
+        return res.arrayBuffer();
+      })
+      .then(function (buf) { loadModelText(window.SEGbxml.decode(buf), "샘플 공동주택(가상)", true); })
+      .catch(function () { showModelError("샘플 모델을 불러오지 못했습니다. 웹 서버로 열었는지 확인해 주세요."); });
+  }
+
+  function showModelError(msg) {
+    var el = document.getElementById("modelError");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.hidden = !msg;
+  }
+
+  function loadModelText(text, label, isSample) {
+    var model;
+    try {
+      model = window.SEGbxml.parse(text);
+    } catch (e) {
+      showModelError((e && e.message ? e.message : "gbXML을 읽지 못했습니다.") + " 이전 형상은 그대로 둡니다.");
+      return;
+    }
+    showModelError("");
+    homeModel = { model: model, label: label, isSample: isSample };
+    var empty = document.getElementById("modelEmpty");
+    if (empty) empty.hidden = true;
+    var badge = document.getElementById("modelBadge");
+    if (badge) {
+      badge.hidden = false;
+      badge.textContent = isSample ? "샘플" : "불러온 파일";
+      badge.classList.toggle("is-sample", !!isSample);
+    }
+    var src = document.getElementById("modelSource");
+    if (src) src.textContent = (isSample ? "가상의 샘플 모델입니다. " : "") + label + " · 표면 " + model.surfaceCount.toLocaleString("ko-KR") + "개, 실 " + model.spaceCount.toLocaleString("ko-KR") + "개. 파일은 이 브라우저 안에서만 읽습니다.";
+    var status = document.getElementById("modelApplyStatus");
+    if (status) status.hidden = true;
+    if (modelViewer) modelViewer.setModel(model);
+    renderModelStats();
+  }
+
+  function renderModelStats() {
+    var statsEl = document.getElementById("modelStats");
+    var warnEl = document.getElementById("modelWarnings");
+    var applyBtn = document.getElementById("modelApplyBtn");
+    if (!statsEl || !homeModel) return;
+    var m = homeModel.model;
+    var rows = [];
+    function row(label, value) { rows.push("<div class=\"metric-row\"><dt>" + label + "</dt><dd>" + value + "</dd></div>"); }
+    var g = m.gfa;
+    row("연면적", Number.isFinite(g.total) ? nowrap(fmtNum(g.total, 1) + " ㎡") : "—");
+    if (Number.isFinite(g.above) && Number.isFinite(g.below)) row("└ 지상 / 지하", nowrap(fmtNum(g.above, 1) + " ㎡") + " / " + nowrap(fmtNum(g.below, 1) + " ㎡"));
+    row("옥상면적(지붕 표면)", m.rooftopArea > 0 ? nowrap(fmtNum(m.rooftopArea, 1) + " ㎡") : "—");
+    row("층수 · 높이", nowrap("지상 " + m.floorsAbove + "층") + (m.floorsBelow ? " " + nowrap("지하 " + m.floorsBelow + "층") : "") + " · " + nowrap(fmtNum(m.height, 1) + " m"));
+    var site = readHomeNumber("optimizerSiteAreaM2");
+    if (Number.isFinite(site) && site > 0 && Number.isFinite(g.above)) {
+      row("용적률(지상 연면적 ÷ 대지면적)", nowrap("≈ " + fmtNum(g.above / site * 100, 1) + " %"));
+    } else {
+      row("용적률", "<span class=\"metric-muted\">대지면적을 넣으면 계산</span>");
+    }
+    statsEl.innerHTML = rows.join("");
+    statsEl.hidden = false;
+    var notes = ["연면적 출처: " + (g.source || "없음") + ". 지상·지하 구분 기준: " + m.groundSource + "."];
+    notes.push("대지면적은 gbXML에 보통 들어 있지 않아 직접 입력해야 합니다. 용적률은 주차장 등 법정 제외 면적을 빼지 않은 개략값입니다.");
+    var list = m.warnings.concat(notes);
+    if (warnEl) {
+      warnEl.innerHTML = list.map(function (w) { return "<li>" + escapeHtml(w) + "</li>"; }).join("");
+      warnEl.hidden = false;
+    }
+    if (applyBtn) {
+      applyBtn.hidden = false;
+      applyBtn.disabled = !(Number.isFinite(g.total) && g.total > 0);
+    }
+  }
+
+  function escapeHtml(t) {
+    return String(t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]; });
+  }
+
+  /** 형상 값을 홈 입력칸(연면적·옥상면적)에 넣고, 목표가 있으면 바로 추천까지 실행 */
+  function applyModelToHome() {
+    if (!homeModel) return;
+    var m = homeModel.model;
+    var areaEl = document.getElementById("optimizerAreaM2");
+    var roofEl = document.getElementById("optimizerRoofAreaM2");
+    if (areaEl && Number.isFinite(m.gfa.total) && m.gfa.total > 0) areaEl.value = String(Math.round(m.gfa.total * 100) / 100);
+    if (roofEl) roofEl.value = m.rooftopArea > 0 ? String(Math.round(m.rooftopArea * 100) / 100) : "0";
+    updateFarHelper();
+    updateHomeConditionSummary();
+    updateHomeStale();
+    var status = document.getElementById("modelApplyStatus");
+    var target = readHomeNumber("optimizerTargetSelfSufficiency");
+    var site = readHomeNumber("optimizerSiteAreaM2");
+    var msg = "연면적·옥상면적을 채웠습니다.";
+    if (!(Number.isFinite(site) && site > 0)) msg += " 대지면적은 직접 입력해 주세요(지열 배치 상한에 쓰임).";
+    if (Number.isFinite(target) && target >= 0 && target <= 100) {
+      runOptimizer();
+      msg += " 목표 자립률 " + fmtNum(target, 1) + "%로 추천 조합을 다시 계산했습니다.";
+    } else {
+      msg += " 목표 자립률을 넣고 ‘추천 조합 보기’를 누르세요.";
+    }
+    if (status) {
+      status.textContent = msg;
+      status.hidden = false;
+    }
   }
 
   function updateCalcGeo() {
